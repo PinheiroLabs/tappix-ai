@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Barra truques comuns de injecao de prompt e vazamento. Ajuda a revisao, nao a substitui."""
+"""Barra truques comuns de injecao de prompt, vazamento e dependencia externa. Ajuda a revisao, nao a substitui."""
+import ast
 import re
 import sys
 import unicodedata
@@ -10,6 +11,47 @@ HOSTS = {"github.com", "tappixpay.com", "saas.tappixpay.com", "saas-sandbox.tapp
          "www.apache.org", "127.0.0.1"}
 PHONE = "5511925832923"
 SECRET = re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----|\bgh[pousr]_[A-Za-z0-9]{30,}|\b[0-9a-f]{64}\b")
+
+# Lista fechada: modulo novo, mesmo da biblioteca padrao, exige revisao.
+SKILL_MODULES = {"argparse", "base64", "datetime", "decimal", "hashlib", "json", "os", "pathlib", "re",
+                 "subprocess", "sys", "time", "urllib", "uuid"}
+DEV_MODULES = SKILL_MODULES | {"ast", "contextlib", "http", "io", "stat", "tappix", "tempfile", "threading",
+                               "unicodedata", "unittest"}
+SKILL_FILES = {"scripts/tappix.py", "scripts/contract.json"}
+MANIFESTS = re.compile(r"(requirements.*\.(txt|in)|constraints.*\.txt|pyproject\.toml|setup\.(py|cfg)|Pipfile.*"
+                       r"|poetry\.lock|uv\.lock|package(-lock)?\.json|yarn\.lock|pnpm-lock\.yaml|\.gitmodules)")
+INSTALL = re.compile(r"\b(pip3?|pipx|uv|npm|pnpm|yarn|apt|apt-get|brew)\s+(install|add|i)\b|\bnpx\b|\buvx\b"
+                     r"|\b(curl|wget)\b", re.I)
+
+
+def supply_chain(rel, text):
+    """Dependencias e codigo baixado de fora."""
+    path, out = rel.as_posix(), []
+    if MANIFESTS.fullmatch(rel.name):
+        out.append((0, "arquivo de dependencias externas"))
+    if path.startswith("skills/"):
+        if "/scripts/" in path and path.split("/", 2)[2] not in SKILL_FILES:
+            out.append((0, "arquivo novo em scripts/ (pode sobrepor modulo do Python)"))
+        elif "/scripts/" not in path and rel.suffix not in (".md", ".yaml"):
+            out.append((0, "tipo de arquivo nao permitido na skill"))
+    if path.startswith(("skills/", ".github/")):
+        out += [(n, "instala ou baixa algo de fora") for n, l in enumerate(text.splitlines(), 1) if INSTALL.search(l)]
+    if path.startswith(".github/workflows/"):
+        for n, l in enumerate(text.splitlines(), 1):
+            m = re.search(r"\buses:\s*(\S+)", l)
+            if m and not re.search(r"@([0-9a-f]{40}|[0-9a-f]{64})$", m[1]):
+                out.append((n, "action sem hash fixo"))
+            if "-latest" in l:
+                out.append((n, "runner sem versao fixa"))
+    if rel.suffix == ".py":
+        ok = SKILL_MODULES if path.startswith("skills/") else DEV_MODULES
+        for node in ast.walk(ast.parse(text)):
+            names = [a.name for a in node.names] if isinstance(node, ast.Import) else \
+                [node.module or "."] if isinstance(node, ast.ImportFrom) else []
+            out += [(node.lineno, f"import fora da lista: {x}") for x in names if x.split(".")[0] not in ok]
+            if isinstance(node, ast.Name) and node.id in ("__import__", "eval", "exec"):
+                out.append((node.lineno, f"uso de {node.id}"))
+    return out
 
 
 def problems(name, text):
@@ -47,7 +89,8 @@ def main():
             continue
         else:
             try:
-                found = problems(p.name, p.read_text(encoding="utf-8"))
+                text = p.read_text(encoding="utf-8")
+                found = problems(p.name, text) + supply_chain(rel, text)
             except UnicodeDecodeError:
                 found = [(0, "arquivo binario")]
         for n, msg in found if rel != Path("LICENSE") else []:

@@ -1,5 +1,5 @@
 """Testes contra uma API simulada que confere a assinatura como descrito no OpenAPI."""
-import base64, contextlib, hashlib, io, json, os, stat, subprocess, sys, tempfile, threading, unittest
+import base64, contextlib, hashlib, io, json, os, re, stat, subprocess, sys, tempfile, threading, unittest
 from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
 from http.server import BaseHTTPRequestHandler, HTTPServer
@@ -176,7 +176,7 @@ class Pure(unittest.TestCase):
 
     def test_no_sell_or_withdraw(self):
         src = Path(t.__file__).read_text()
-        self.assertNotIn("/orders/sell", src); self.assertEqual(sorted(__import__('re').findall(r'api\("POST", "([^"]+)', src)), ["/orders/buy", "/orders/buy/quote"])
+        self.assertNotIn("/orders/sell", src); self.assertEqual(sorted(re.findall(r'api\("POST", "([^"]+)', src)), ["/orders/buy", "/orders/buy/quote"])
 
     def test_report(self):
         def o(i, day, v, st="confirmed", ty="buy"):

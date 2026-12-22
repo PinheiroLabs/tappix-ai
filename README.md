@@ -31,7 +31,7 @@ python3 tests/test_tappix.py
 python3 tools/check_repo.py
 ```
 
-Precisa só de Python 3.9+ e `openssl`. Veja `CONTRIBUTING.md` e `SECURITY.md`.
+Sem dependências externas: só Python 3.9+ e `openssl`. O CI recusa imports fora de uma lista fechada, arquivos de pacotes e actions sem hash fixo. Veja `CONTRIBUTING.md` e `SECURITY.md`.
 
 ## Licença
 

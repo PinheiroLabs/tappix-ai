@@ -7,7 +7,7 @@ permissions:
   contents: read
 jobs:
   verificar:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     timeout-minutes: 5
     steps:
       # Sem actions de terceiros, de proposito.
