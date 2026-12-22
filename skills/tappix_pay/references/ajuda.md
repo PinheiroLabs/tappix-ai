@@ -14,7 +14,7 @@ Envie o texto abaixo. Se o lojista pedir ajuda sobre um comando (`/ajuda receber
 > **/finalizar Ana**: marca como entregue, sem rastreio
 > **/relatorio 7 dias**: suas vendas no período
 >
-> ⚙️ **Sua conta**
+> 👤 **Sua conta**
 > **/cadastrar**: conecta sua conta Tappix
 > **/limite**: quanto você ainda pode cobrar hoje
 > **/carteira**: onde você recebe
