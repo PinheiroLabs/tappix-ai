@@ -194,8 +194,8 @@ def base_url():
     return HOSTS[env]
 
 
-def api(method, path, query=None, body=None):
-    c = contract()
+def build_request(method, path, query=None, body=None, c=None):
+    c = c or contract()
     kf = HOME / "api_key"
     if not kf.exists():
         raise Erro("sem_api_key", "apiKey nao cadastrada. Siga o /cadastrar.")
@@ -206,7 +206,8 @@ def api(method, path, query=None, body=None):
     raw = json.dumps(body, separators=(",", ":"), ensure_ascii=False).encode() if body is not None else b""
     now = datetime.now(timezone.utc)
     formats = {"unix": str(int(now.timestamp())), "unix_ms": str(int(now.timestamp() * 1000)),
-               "iso": now.strftime("%Y-%m-%dT%H:%M:%SZ")}
+               "iso": now.strftime("%Y-%m-%dT%H:%M:%SZ"),
+               "iso_ms": now.strftime("%Y-%m-%dT%H:%M:%S.") + f"{now.microsecond // 1000:03d}Z"}
     if c["timestamp_format"] not in formats:
         raise Erro("contrato_invalido", "timestamp_format desconhecido em contract.json")
     ts, nonce, h = formats[c["timestamp_format"]], str(uuid.uuid4()), c["headers"]
@@ -224,7 +225,11 @@ def api(method, path, query=None, body=None):
             headers[h["timestamp"]] = ts
         if h["nonce"]:
             headers[h["nonce"]] = nonce
-    req = urllib.request.Request(url, data=raw or None, headers=headers, method=method)
+    return urllib.request.Request(url, data=raw or None, headers=headers, method=method)
+
+
+def api(method, path, query=None, body=None):
+    req = build_request(method, path, query, body)
     try:
         with urllib.request.build_opener(SemRedirect).open(req, timeout=20) as r:
             return json.loads(r.read(), parse_float=Decimal)
@@ -359,6 +364,37 @@ def cmd_status(a):
             "commerceEnabled": st.get("commerceEnabled"), "level": st.get("level"),
             "dailyUsed": st.get("dailyUsed"), "dailyLimit": st.get("dailyLimit"),
             "documentRequiredFrom": p.get("kycLimitNoKyc")}
+
+
+def cmd_diag(a):
+    """Descobre por que a API recusa a credencial. So GET, so sandbox, sem mostrar segredos."""
+    if os.environ.get("TAPPIX_ENV", "sandbox") != "sandbox":
+        raise Erro("ambiente", "O diagnostico so roda no sandbox.")
+    c = contract()
+    kf = HOME / "api_key"
+    key = kf.read_text().strip() if kf.exists() else ""
+    out = {"fingerprint": cmd_pubkey(argparse.Namespace(user=None))["fingerprint"],
+           "apiKeyLength": len(key), "apiKeySha256": hashlib.sha256(key.encode()).hexdigest()[:12], "tests": []}
+    for enc, ts in (("der-base64", "iso"), ("raw-base64", "iso"), ("der-base64", "iso_ms"), ("raw-base64", "iso_ms")):
+        req = build_request("GET", "/config/app-features", c={**c, "signature_encoding": enc, "timestamp_format": ts})
+        try:
+            try:
+                r = urllib.request.build_opener(SemRedirect).open(req, timeout=20)
+            except urllib.error.HTTPError as e:
+                r = e
+            with r:
+                code, text, when = r.status, r.read(2000).decode("utf-8", "replace"), r.headers.get("Date")
+        except OSError:
+            raise Erro("sem_resposta", "Sem resposta da API.")
+        if when and "clockSkewSeconds" not in out:
+            try:
+                srv = datetime.strptime(when, "%a, %d %b %Y %H:%M:%S GMT").replace(tzinfo=timezone.utc)
+                out["clockSkewSeconds"] = round((datetime.now(timezone.utc) - srv).total_seconds())
+            except ValueError:
+                pass
+        out["tests"].append({"signature": enc, "timestamp": ts, "http": code,
+                             "reply": (text.replace(key, "[apiKey]") if key else text)[:300]})
+    return out
 
 
 def cmd_wallets(a):
@@ -536,6 +572,7 @@ def main(argv=None):
     add("set-key", cmd_set_key)
     add("status", cmd_status)
     add("wallets", cmd_wallets)
+    add("diag", cmd_diag)
     add("check", cmd_check, ("--amount", need), ("--customer", need), ("--has-document", flag))
     add("quote", cmd_quote, ("--amount", need))
     add("buy", cmd_buy, ("--amount", need), ("--customer", need), ("--description", need),

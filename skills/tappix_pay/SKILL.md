@@ -39,6 +39,8 @@ O script usa só a biblioteca padrão do Python (3.9 ou mais novo) e o `openssl`
 
 Ele responde em JSON. Se vier `error`, explique a `message` em linguagem simples.
 
+`diag` é só para quando o suporte da Tappix pedir. Mostre a resposta completa dele, que não contém segredos.
+
 O ambiente padrão é o de testes (sandbox). Só use `TAPPIX_ENV=production` se o lojista pedir para operar de verdade e já tiver uma apiKey de produção. Em sandbox, avise que a cobrança é de teste e não deve ir para um cliente.
 
 ## Regras que valem sempre

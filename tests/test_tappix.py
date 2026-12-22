@@ -28,7 +28,7 @@ class API(BaseHTTPRequestHandler):
         ok = subprocess.run(["openssl", "dgst", "-sha256", "-verify", S.tmp / "pub.pem", "-signature", sig],
                             input=msg.encode(), capture_output=True).returncode == 0
         if not ok or self.headers["X-Api-Key"] != "k123":
-            return self.reply({}, 401)
+            return self.reply({"message": "recusado " + str(self.headers["X-Api-Key"])}, 401)
         if path == "/config/app-features": return self.reply(S.features)
         if path == "/users/status": return self.reply(S.status)
         if path == "/orders/buy":
@@ -148,6 +148,13 @@ class Tests(Base):
             with mock.patch.object(t, "api", side_effect=t.Erro("requisicao_recusada", "400")):
                 self.assertEqual(self.buy("30")["error"], "requisicao_recusada")
         self.assertEqual(self.buy("30")["decision"], "ok")
+
+    def test_diag_tells_formats_apart_without_secret(self):
+        r = self.run_("diag")
+        self.assertEqual([x["http"] for x in r["tests"]], [200, 401, 200, 401])
+        self.assertIn("recusado [apiKey]", r["tests"][1]["reply"]); self.assertNotIn("k123", json.dumps(r))
+        with mock.patch.dict(os.environ, TAPPIX_ENV="production"):
+            self.assertEqual(self.run_("diag")["error"], "ambiente")
 
     def test_short_id_refused(self):
         self.assertEqual(self.run_("order", "01a26112")["error"], "id_invalido")
