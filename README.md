@@ -4,9 +4,23 @@ Skill para agentes de IA cobrarem por Pix com a [Tappix Pay](https://tappixpay.c
 
 > **Situação: v0.1.0, em piloto.** O padrão é o ambiente de testes (sandbox).
 
+## Antes de começar: use o Muse certo
+
+> **O "Assistente para empresas" do WhatsApp Business não é o Muse e não funciona com esta skill.** Se você perguntar, ele pode responder que é o Muse, porque usa um modelo chamado Muse Spark. O nome é parecido, mas o produto é outro.
+
+| Onde você está | Funciona? |
+|---|---|
+| App do Muse ou https://muse.ai | Sim |
+| Conversa com o Muse no WhatsApp comum | Sim |
+| "Assistente para empresas, da Meta AI", no WhatsApp Business | **Não** |
+
+**Como conferir:** veja o nome no topo da conversa. Se aparecer "Assistente para empresas" ou "Meta AI", não é o Muse.
+
+**Atende pelo WhatsApp Business?** Continue atendendo por lá. Use o Muse no app, em muse.ai ou no seu WhatsApp comum: mande o print do produto a ele, receba a mensagem com o Pix e cole na conversa com o cliente.
+
 ## Como usar
 
-Cole no seu Muse:
+Cole no Muse:
 
 ```
 Leia a skill skills/tappix_pay da versão v0.1.0 de https://github.com/PinheiroLabs/tappix-ai. Me explique em poucas linhas o que ela faz e, depois do meu ok, instale e comece pelo /cadastrar.

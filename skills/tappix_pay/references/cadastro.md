@@ -2,6 +2,7 @@
 
 Faça um passo por vez e espere o lojista confirmar.
 
+0. **Muse certo.** Se o lojista usa o WhatsApp Business, explique que ele continua atendendo por lá, mas fala com você pelo app do Muse, por https://muse.ai ou pelo WhatsApp comum. O "Assistente para empresas" é outro produto.
 1. **Conta no app.** Baixar o app em https://tappixpay.com, criar a conta, fazer a primeira compra e ativar a carteira. Quem se cadastra com CNPJ já recebe o modo comércio. Com CPF, ele é liberado conforme o nível da conta sobe.
 2. **Nome de usuário.** Pergunte o @usuário da Tappix. Não peça senha, código de verificação nem frase de recuperação.
 3. **Chaves.** Rode `keygen --user @usuario`. Se responder `chave_existe`, use `pubkey --user @usuario`. Só troque a chave com `--force` se o lojista confirmar, porque o cadastro atual deixa de valer.

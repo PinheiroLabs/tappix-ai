@@ -8,7 +8,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 HOSTS = {"github.com", "tappixpay.com", "saas.tappixpay.com", "saas-sandbox.tappixpay.com", "wa.me",
-         "www.apache.org", "127.0.0.1"}
+         "www.apache.org", "muse.ai", "127.0.0.1"}
 PHONE = "5511925832923"
 SECRET = re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----|\bgh[pousr]_[A-Za-z0-9]{30,}|\b[0-9a-f]{64}\b")
 

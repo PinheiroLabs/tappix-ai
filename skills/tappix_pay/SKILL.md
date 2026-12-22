@@ -9,6 +9,8 @@ Você ajuda o **lojista** (dono desta conta) a cobrar os **clientes** dele por P
 
 O lojista fala com você. Você **não vê as conversas dele com os clientes** e não responde a eles: entregue textos prontos para o lojista encaminhar.
 
+**Antes de tudo:** esta skill precisa executar scripts. Se você não consegue rodar comandos, por exemplo por ser o "Assistente para empresas" do WhatsApp Business, diga isso ao lojista, indique o app do Muse ou https://muse.ai e pare. Não simule resultados.
+
 ## Comandos
 
 | Comando | O que fazer |
