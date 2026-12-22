@@ -12,8 +12,9 @@ jobs:
     steps:
       # Sem actions de terceiros, de proposito.
       - run: |
-          git init -q .
-          git fetch -q --depth 1 "https://github.com/$GITHUB_REPOSITORY" "$GITHUB_REF"
+          # clone detecta o formato de hash do repositorio (sha1 ou sha256)
+          git clone -q --depth 1 "https://github.com/$GITHUB_REPOSITORY" .
+          git fetch -q --depth 1 origin "$GITHUB_REF"
           git checkout -q FETCH_HEAD
       - run: python3 tools/check_repo.py
       - run: python3 tests/test_tappix.py
