@@ -1,0 +1,195 @@
+"""Testes contra uma API simulada que confere a assinatura como descrito no OpenAPI."""
+import base64, contextlib, hashlib, io, json, os, stat, subprocess, sys, tempfile, threading, unittest
+from datetime import date, datetime, timedelta, timezone
+from decimal import Decimal
+from http.server import BaseHTTPRequestHandler, HTTPServer
+from pathlib import Path
+from unittest import mock
+
+sys.path.insert(0, str(Path(__file__).parents[1] / "skills/tappix_pay/scripts"))
+import tappix as t
+
+OID = "01a26112-cc8a-732a-95b1-36645f8c5a4d"
+PREFIX = "/tappix/api/v1"
+
+
+class API(BaseHTTPRequestHandler):
+    def log_message(self, *a): pass
+
+    def reply(self, obj, code=200):
+        self.send_response(code); self.end_headers(); self.wfile.write(json.dumps(obj).encode())
+
+    def handle_any(self):
+        S = self.server
+        body = self.rfile.read(int(self.headers.get("Content-Length") or 0))
+        path = self.path.split("?")[0][len(PREFIX):]
+        msg = "\n".join([self.command, self.path, self.headers["X-Timestamp"], self.headers["X-Nonce"], body.decode()])
+        sig = S.tmp / "sig"; sig.write_bytes(base64.b64decode(self.headers["X-Signature"]))
+        ok = subprocess.run(["openssl", "dgst", "-sha256", "-verify", S.tmp / "pub.pem", "-signature", sig],
+                            input=msg.encode(), capture_output=True).returncode == 0
+        if not ok or self.headers["X-Api-Key"] != "k123":
+            return self.reply({}, 401)
+        if path == "/config/app-features": return self.reply(S.features)
+        if path == "/users/status": return self.reply(S.status)
+        if path == "/orders/buy":
+            S.posts.append(json.loads(body))
+            if S.fail: return self.reply({}, 502)
+            exp = (datetime.now(timezone.utc) + timedelta(minutes=20)).strftime("%Y-%m-%dT%H:%M:%S.123456Z")
+            return self.reply({"orderId": OID, "status": "pending", "pixCode": "000201", "pixQrCode": "string",
+                               "amountBrl": f"{S.posts[-1]['amountBrl']:.2f}", "expiresAt": exp}, 201)
+        if path == "/orders":
+            return self.reply({"data": [], "pagination": {"limit": 100, "offset": 0, "total": 0}})
+        if path == "/orders/" + OID:
+            return self.reply({"orderId": OID, "status": "confirmed", "type": "buy", "amountBrl": 300.0,
+                               "expiresAt": "2026-12-10T18:09:11Z"})
+        self.reply({}, 404)
+    do_GET = do_POST = handle_any
+
+
+class Base(unittest.TestCase):
+    def setUp(self):
+        d = tempfile.TemporaryDirectory(); self.addCleanup(d.cleanup)
+        self.tmp = Path(d.name)
+        self.s = HTTPServer(("127.0.0.1", 0), API)
+        self.s.tmp, self.s.posts, self.s.fail = self.tmp, [], False
+        self.s.features = {"buyEnabled": True, "maintenanceMode": False}
+        self.s.status = {"commerceEnabled": True, "dailyUsed": 0, "dailyLimit": 6000.0, "partnerFees": [
+            {"asset": "DEPIX", "kycLimitNoKyc": 100.0, "kycLimitWithKyc": 6000.0}]}
+        threading.Thread(target=self.s.serve_forever, daemon=True).start()
+        self.addCleanup(self.s.server_close); self.addCleanup(self.s.shutdown)
+        for p in (mock.patch.object(t, "HOME", self.tmp / "home"),
+                  mock.patch.dict(t.HOSTS, sandbox=f"http://127.0.0.1:{self.s.server_port}{PREFIX}")):
+            p.start(); self.addCleanup(p.stop)
+        self.run_("keygen"); self.run_("set-key", stdin="k123\n")
+        (self.tmp / "pub.pem").write_bytes(t.openssl("ec", "-in", str(t.HOME / "device_private.pem"), "-pubout"))
+
+    def run_(self, *a, stdin=""):
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out), mock.patch("sys.stdin", io.StringIO(stdin)):
+            t.main(list(a))
+        return json.loads(out.getvalue())
+
+    def buy(self, amount, *x, customer="Ana", **k):
+        return self.run_("buy", "--amount", amount, "--customer", customer, "--description", "Tenis", "--approved", *x, **k)
+
+
+class Tests(Base):
+    def test_files_are_private(self):
+        for n in ("device_private.pem", "api_key"):
+            self.assertEqual(stat.S_IMODE(os.stat(t.HOME / n).st_mode), 0o600)
+
+    def test_small_sale_needs_no_document(self):
+        r = self.buy("99.99")
+        self.assertEqual((r["decision"], r["pixCode"]), ("ok", "000201"))
+        self.assertIn("horário de Brasília", r["expiresAtBrasilia"])
+        self.assertNotIn("cpfCnpj", self.s.posts[0])
+
+    def test_document_at_and_above_limit(self):
+        self.assertEqual(self.buy("100")["decision"], "precisa_documento")
+        self.assertEqual(self.s.posts, [])
+        self.assertEqual(self.buy("300", "--document-stdin", stdin="529.982.247-25")["decision"], "ok")
+        self.assertEqual(self.s.posts[0]["cpfCnpj"], "529.982.247-25")
+        self.assertEqual({k: self.s.posts[0][k] for k in ("toAsset", "toNetwork", "flagCommerce")},
+                         {"toAsset": "depix", "toNetwork": "liquid", "flagCommerce": True})
+        self.assertNotIn("982", (t.HOME / "vendas.json").read_text())
+
+    def test_splitting_does_not_avoid_document(self):
+        self.assertEqual(self.buy("60")["decision"], "ok")
+        self.assertEqual(self.buy("50")["decision"], "precisa_documento")
+        self.assertEqual(self.buy("50", customer="Bia")["decision"], "ok")
+
+    def test_blocks(self):
+        self.s.status["dailyUsed"] = 5950
+        self.assertEqual(self.buy("60")["decision"], "limite_insuficiente")
+        self.s.status["commerceEnabled"] = False
+        self.assertEqual(self.buy("10")["decision"], "sem_modo_comercio")
+        self.s.features["buyEnabled"] = False
+        self.assertEqual(self.buy("10")["decision"], "indisponivel")
+        self.assertEqual(self.s.posts, [])
+
+    def test_schema_strings_and_minimum(self):
+        self.s.status.update(dailyUsed="0", dailyLimit="6000.00", partnerFees=[
+            {"asset": "depix", "network": "liquid", "kycLimitNoKyc": "100.00", "kycLimitWithKyc": "6000.00"}])
+        self.assertEqual(self.buy("50")["decision"], "ok")
+        self.assertEqual(self.buy("9.99")["decision"], "abaixo_do_minimo")
+
+    def test_signed_query_string(self):
+        self.assertEqual(self.run_("report", "--days", "7")["sales"]["paidCount"], 0)
+
+    def test_missing_kyc_limit_fails_safe(self):
+        self.s.status["partnerFees"] = []
+        self.assertEqual(self.buy("15")["decision"], "precisa_documento")
+
+    def test_needs_approval(self):
+        r = self.run_("buy", "--amount", "10", "--customer", "Ana", "--description", "x")
+        self.assertEqual(r["error"], "falta_aprovacao")
+
+    def test_duplicate_and_uncertain(self):
+        self.buy("20"); self.assertEqual(self.buy("20")["error"], "ordem_duplicada")
+        self.s.fail = True
+        self.assertEqual(self.buy("30")["error"], "ordem_incerta")
+        self.s.fail = False
+        self.assertEqual(self.buy("30")["error"], "ordem_incerta")
+        self.assertEqual(len(self.s.posts), 2)
+
+    def test_wait_updates_ledger(self):
+        self.buy("20")
+        r = self.run_("wait", OID)
+        self.assertTrue(r["final"]); self.assertEqual(r["status"], "confirmed")
+        self.assertEqual(self.run_("open"), [])
+
+    def test_registration_link_has_no_secret(self):
+        r = self.run_("pubkey", "--user", "@loja")
+        self.assertTrue(r["whatsappLink"].startswith("https://wa.me/5511925832923?text="))
+        self.assertNotIn("PRIVATE", r["message"]); self.assertNotIn("k123", r["message"])
+
+    def test_rejected_order_is_not_uncertain(self):
+        with mock.patch.object(t, "decide", return_value={"decision": "ok"}):
+            with mock.patch.object(t, "api", side_effect=t.Erro("requisicao_recusada", "400")):
+                self.assertEqual(self.buy("30")["error"], "requisicao_recusada")
+        self.assertEqual(self.buy("30")["decision"], "ok")
+
+    def test_short_id_refused(self):
+        self.assertEqual(self.run_("order", "01a26112")["error"], "id_invalido")
+
+    def test_bad_amounts(self):
+        for v in ("1.290,50", "1.290.50", "0", "-5", "NaN", "1e3", "10.999"):
+            self.assertIn("error", self.run_("check", f"--amount={v}", "--customer", "A"), v)
+
+    def test_raw_signature(self):
+        self.assertEqual(len(base64.b64decode(t.sign("x", "raw-base64"))), 64)
+
+
+class Pure(unittest.TestCase):
+    def test_documents(self):
+        for ok in ("529.982.247-25", "67.907.459/0001-44", "12.ABC.345/01DE-35"):
+            t.valid_document(ok)
+        for bad in ("529.982.247-26", "111.111.111-11", "67.907.459/0001-45", "12.ABC.345/01DE-36", "123"):
+            with self.assertRaises(t.Erro, msg=bad): t.valid_document(bad)
+
+    def test_incomplete_contract_is_refused(self):
+        c = json.loads(t.CONTRACT.read_text()); c["signing_string"] = None
+        with tempfile.TemporaryDirectory() as d:
+            f = Path(d) / "c.json"; f.write_text(json.dumps(c))
+            with mock.patch.object(t, "CONTRACT", f), self.assertRaises(t.Erro) as e: t.contract()
+        self.assertEqual(e.exception.code, "contrato_pendente")
+
+    def test_no_sell_or_withdraw(self):
+        src = Path(t.__file__).read_text()
+        self.assertNotIn("/orders/sell", src); self.assertEqual(sorted(__import__('re').findall(r'api\("POST", "([^"]+)', src)), ["/orders/buy", "/orders/buy/quote"])
+
+    def test_report(self):
+        def o(i, day, v, st="confirmed", ty="buy"):
+            return {"id": i, "type": ty, "status": st, "amountBrl": v, "payoutBrl": v, "createdAt": f"{day}T01:00:00.5Z"}
+        # 01:00Z do dia 15 ainda e dia 14 em Brasilia
+        orders = [o("a", "2026-12-15", 100), {**o("b", "2026-12-15", 50, "expired"), "channel": "saas"}, o("c", "2026-12-08", 80),
+                  o("d", "2026-12-14", 500), o("e", "2026-12-14", 9, ty="sell")]
+        sales = {i: {"description": "Tenis"} for i in "ace"}
+        r = t.report(orders, sales, 7, date(2026, 12, 14))
+        self.assertEqual(r["sales"]["grossBrl"], 100); self.assertEqual(r["sales"]["expiredCount"], 1)
+        self.assertEqual(r["byDay"], {"2026-12-14": 100}); self.assertEqual(r["grossChangePct"], Decimal("25.0"))
+        self.assertEqual(r["unidentifiedBuys"]["grossBrl"], 500)
+
+
+if __name__ == "__main__":
+    unittest.main()

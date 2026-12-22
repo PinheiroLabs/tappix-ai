@@ -1,0 +1,559 @@
+#!/usr/bin/env python3
+"""Cliente da API Tappix Pay para agentes. Somente biblioteca padrao + openssl.
+
+So existem comandos de consulta e de cobranca (buy). Nao ha venda, saque nem
+alteracao de carteira, e isso e proposital.
+"""
+import argparse
+import base64
+import hashlib
+import json
+import os
+import re
+import subprocess
+import sys
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+import uuid
+from datetime import date, datetime, timedelta, timezone
+from decimal import Decimal, InvalidOperation
+from pathlib import Path
+
+HOSTS = {
+    "sandbox": "https://saas-sandbox.tappixpay.com/tappix/api/v1",
+    "production": "https://saas.tappixpay.com/tappix/api/v1",
+}
+# Brasilia nao tem horario de verao desde 2019; offset fixo evita depender de tzdata.
+BRT = timezone(timedelta(hours=-3))
+HOME = Path(os.environ.get("TAPPIX_HOME", Path.home() / ".tappix"))
+CONTRACT = Path(__file__).with_name("contract.json")
+UUID_RE = re.compile(r"[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}")
+SUPORTE = "5511925832923"
+FINAL = {"confirmed", "failed", "expired", "cancelled", "blocked", "refunded"}
+NAO_PAGAS = FINAL - {"confirmed"}
+
+
+class Erro(Exception):
+    def __init__(self, code, msg):
+        super().__init__(msg)
+        self.code = code
+
+
+# ---------- utilidades ----------
+
+def dec(v):
+    try:
+        d = Decimal(str(v))
+    except InvalidOperation:
+        raise Erro("valor_invalido", "Valor invalido. Use ponto decimal, ex.: 129.90")
+    if not d.is_finite():
+        raise Erro("valor_invalido", "Valor invalido.")
+    return d
+
+
+def amount_arg(s):
+    if not re.fullmatch(r"\d{1,7}(\.\d{1,2})?", s) or dec(s) <= 0:
+        raise Erro("valor_invalido", "Use ponto decimal e sem milhar, ex.: 1290.50")
+    return dec(s).quantize(Decimal("0.01"))
+
+
+def parse_dt(s):
+    # Python < 3.11 nao aceita fracao de segundo com tamanho variavel.
+    m = re.fullmatch(r"(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d)(?:\.\d+)?(Z|[+-]\d\d:\d\d)", s or "")
+    if not m:
+        raise Erro("resposta_invalida", "Data em formato inesperado na resposta da API.")
+    return datetime.fromisoformat(m[1] + ("+00:00" if m[2] == "Z" else m[2]))
+
+
+def brt(s):
+    return parse_dt(s).astimezone(BRT).strftime("%d/%m/%Y %H:%M") + " (horário de Brasília)"
+
+
+def format_document(d):
+    if len(d) == 11:
+        return f"{d[:3]}.{d[3:6]}.{d[6:9]}-{d[9:]}"
+    return f"{d[:2]}.{d[2:5]}.{d[5:8]}/{d[8:12]}-{d[12:]}"
+
+
+def valid_document(raw):
+    """Valida CPF ou CNPJ (inclusive alfanumerico) e devolve sem pontuacao."""
+    d = re.sub(r"[.\-/\s]", "", raw).upper()
+    if re.fullmatch(r"\d{11}", d) and len(set(d)) > 1:
+        for n in (9, 10):
+            r = sum(int(d[i]) * (n + 1 - i) for i in range(n)) * 10 % 11 % 10
+            if r != int(d[n]):
+                break
+        else:
+            return d
+    if re.fullmatch(r"[0-9A-Z]{12}\d{2}", d) and len(set(d)) > 1:
+        w = [6, 5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2]
+        for n in (12, 13):
+            r = sum((ord(c) - 48) * k for c, k in zip(d[:n], w[13 - n:])) % 11
+            if (0 if r < 2 else 11 - r) != int(d[n]):
+                break
+        else:
+            return d
+    raise Erro("documento_invalido", "CPF/CNPJ invalido. Peca para conferir os numeros.")
+
+
+def private_write(path, data):
+    HOME.mkdir(mode=0o700, parents=True, exist_ok=True)
+    os.chmod(HOME, 0o700)
+    tmp = path.with_name(path.name + ".tmp")
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "wb") as f:
+        f.write(data)
+    os.replace(tmp, path)
+
+
+def openssl(*args, data=None):
+    p = subprocess.run(["openssl", *args], input=data, capture_output=True)
+    if p.returncode:
+        raise Erro("openssl", "Falha ao executar o openssl.")
+    return p.stdout
+
+
+# ---------- registro local (sem CPF, sem chave) ----------
+
+def ledger():
+    p = HOME / "vendas.json"
+    return json.loads(p.read_text()) if p.exists() else []
+
+
+def save_ledger(rows):
+    private_write(HOME / "vendas.json", json.dumps(rows, ensure_ascii=False, indent=1).encode())
+
+
+def update_ledger(order_id, **kw):
+    rows = ledger()
+    for r in rows:
+        if r.get("orderId") == order_id:
+            r.update(kw)
+            save_ledger(rows)
+            return r
+    return None
+
+
+# ---------- HTTP ----------
+
+def contract():
+    c = json.loads(CONTRACT.read_text())
+    req = {
+        "headers.api_key": c["headers"]["api_key"],
+        "headers.signature": c["headers"]["signature"],
+        "signing_string": c["signing_string"],
+        "signature_encoding": c["signature_encoding"],
+        "timestamp_format": c["timestamp_format"],
+        "sign_get": c["sign_get"],
+        "buy_fields.amount": c["buy_fields"]["amount"],
+        "order_date_format": c["order_date_format"],
+    }
+    falta = [k for k, v in req.items() if v is None]
+    if falta:
+        raise Erro("contrato_pendente",
+                   "Integracao ainda nao liberada pela Tappix. Falta em contract.json: " + ", ".join(falta))
+    return c
+
+
+def der_to_raw(der):
+    i = 2
+    out = b""
+    for _ in range(2):
+        n = der[i + 1]
+        out += int.from_bytes(der[i + 2:i + 2 + n], "big").to_bytes(32, "big")
+        i += 2 + n
+    return out
+
+
+def sign(text, encoding):
+    key = HOME / "device_private.pem"
+    if not key.exists():
+        raise Erro("sem_chave", "Chave do dispositivo nao encontrada. Rode: keygen")
+    der = openssl("dgst", "-sha256", "-sign", str(key), data=text.encode())
+    if encoding not in ("der-base64", "raw-base64", "raw-base64url", "der-hex"):
+        raise Erro("contrato_invalido", "signature_encoding desconhecido em contract.json")
+    if encoding == "der-hex":
+        return der.hex()
+    raw = der if encoding.startswith("der") else der_to_raw(der)
+    if encoding.endswith("url"):
+        return base64.urlsafe_b64encode(raw).rstrip(b"=").decode()
+    return base64.b64encode(raw).decode()
+
+
+class SemRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *a, **k):
+        return None
+
+
+def base_url():
+    env = os.environ.get("TAPPIX_ENV", "sandbox")
+    if env not in HOSTS:
+        raise Erro("ambiente", "TAPPIX_ENV deve ser sandbox ou production.")
+    return HOSTS[env]
+
+
+def api(method, path, query=None, body=None):
+    c = contract()
+    kf = HOME / "api_key"
+    if not kf.exists():
+        raise Erro("sem_api_key", "apiKey nao cadastrada. Siga o /cadastrar.")
+    url = base_url() + path
+    qs = urllib.parse.urlencode(query or {})
+    if qs:
+        url += "?" + qs
+    raw = json.dumps(body, separators=(",", ":"), ensure_ascii=False).encode() if body is not None else b""
+    now = datetime.now(timezone.utc)
+    formats = {"unix": str(int(now.timestamp())), "unix_ms": str(int(now.timestamp() * 1000)),
+               "iso": now.strftime("%Y-%m-%dT%H:%M:%SZ")}
+    if c["timestamp_format"] not in formats:
+        raise Erro("contrato_invalido", "timestamp_format desconhecido em contract.json")
+    ts, nonce, h = formats[c["timestamp_format"]], str(uuid.uuid4()), c["headers"]
+    headers = {"Accept": "application/json", "User-Agent": "tappix-ai-skill/0.1.0",
+               h["api_key"]: kf.read_text().strip()}
+    if body is not None:
+        headers["Content-Type"] = "application/json"
+    if method != "GET" or c["sign_get"]:
+        full = urllib.parse.urlsplit(url).path
+        text = c["signing_string"].format(
+            method=method, path=path, full_path=full, full_path_query=full + ("?" + qs if qs else ""), query=qs, timestamp=ts, nonce=nonce,
+            body=raw.decode(), body_sha256=hashlib.sha256(raw).hexdigest())
+        headers[h["signature"]] = sign(text, c["signature_encoding"])
+        if h["timestamp"]:
+            headers[h["timestamp"]] = ts
+        if h["nonce"]:
+            headers[h["nonce"]] = nonce
+    req = urllib.request.Request(url, data=raw or None, headers=headers, method=method)
+    try:
+        with urllib.request.build_opener(SemRedirect).open(req, timeout=20) as r:
+            return json.loads(r.read(), parse_float=Decimal)
+    except urllib.error.HTTPError as e:
+        nomes = {401: "credencial_recusada", 403: "sem_permissao", 404: "nao_encontrado",
+                 429: "muitas_requisicoes"}
+        padrao = "erro_api" if e.code >= 500 or e.code == 408 else "requisicao_recusada"
+        raise Erro(nomes.get(e.code, padrao), f"A API respondeu HTTP {e.code}.")
+    except (OSError, ValueError):
+        raise Erro("sem_resposta", "Sem resposta valida da API.")
+
+
+# ---------- regras ----------
+
+def partner(st):
+    fees = [f for f in st.get("partnerFees") or [] if str(f.get("asset")).lower() == "depix"
+            and str(f.get("network", "liquid")).lower() == "liquid"]
+    return fees[0] if len(fees) == 1 else {}
+
+
+def no_doc_today(customer):
+    """Total cobrado hoje deste cliente sem documento (pago ou ainda em aberto)."""
+    hoje = datetime.now(BRT).date()
+    return sum((dec(r["amountBrl"]) for r in ledger()
+                if r["customer"].casefold() == customer.casefold() and not r["withDocument"]
+                and r.get("status") not in NAO_PAGAS
+                and parse_dt(r["createdAt"]).astimezone(BRT).date() == hoje), Decimal(0))
+
+
+def decide(amount, customer, has_doc):
+    minimo = contract().get("buy_minimum")
+    if minimo and amount < dec(minimo):
+        return {"decision": "abaixo_do_minimo", "minimum": dec(minimo), "action": "Informar o valor minimo."}
+    ft = api("GET", "/config/app-features")
+    if ft.get("maintenanceMode", False) is not False or ft.get("buyEnabled") is not True:
+        return {"decision": "indisponivel", "action": "Orientar o lojista a falar com o suporte Tappix."}
+    st = api("GET", "/users/status")
+    if st.get("commerceEnabled") is not True:
+        return {"decision": "sem_modo_comercio",
+                "action": "Nao gerar cobranca para terceiros. Explicar ao lojista como habilitar."}
+    if st.get("dailyLimit") is None or st.get("dailyUsed") is None:
+        raise Erro("resposta_invalida", "A API nao informou o limite diario.")
+    left = max(dec(st["dailyLimit"]) - dec(st["dailyUsed"]), Decimal(0))
+    out = {"dailyRemaining": left}
+    if amount > left:
+        return {**out, "decision": "limite_insuficiente",
+                "action": "Avisar o lojista. Ao cliente, usar a mensagem neutra, sem citar limite."}
+    p = partner(st)
+    if p.get("kycLimitWithKyc") is not None and amount > dec(p["kycLimitWithKyc"]):
+        return {**out, "decision": "acima_do_maximo", "action": "Valor acima do maximo por pagador."}
+    # Sem o limite na resposta, exige documento (falha para o lado seguro).
+    kyc = dec(p.get("kycLimitNoKyc") or 0)
+    if not has_doc and amount + no_doc_today(customer) >= kyc:
+        return {**out, "decision": "precisa_documento",
+                "action": "Pedir CPF/CNPJ do pagador. Nao dividir a venda para evitar."}
+    return {**out, "decision": "ok"}
+
+
+def order_view(o):
+    oid = o.get("orderId") or o.get("id")
+    v = {"orderId": oid, "idShort": o.get("idShort") or oid[:8], "ref": oid[-6:].upper(),
+         "status": o.get("status"), "type": o.get("type"), "amountBrl": o.get("amountBrl"),
+         "pixCode": o.get("pixCode")}
+    if o.get("expiresAt"):
+        v["expiresAt"] = o["expiresAt"]
+        v["expiresAtBrasilia"] = brt(o["expiresAt"])
+    return v
+
+
+def get_order(oid):
+    if not UUID_RE.fullmatch(oid):
+        raise Erro("id_invalido", "Use o orderId completo; o idShort pode se repetir.")
+    o = api("GET", "/orders/" + oid)
+    update_ledger(oid, status=o.get("status"))
+    return o
+
+
+def list_orders(start, end):
+    fmt, seen, offset = contract()["order_date_format"], {}, 0
+    while True:
+        r = api("GET", "/orders", {"start": start.strftime(fmt), "end": end.strftime(fmt),
+                                   "limit": 100, "offset": offset})
+        data, total = r["data"], r["pagination"]["total"]
+        novos = [o for o in data if o["id"] not in seen]
+        seen.update((o["id"], o) for o in novos)
+        if len(seen) >= total:
+            return list(seen.values())
+        if not novos:
+            raise Erro("lista_incompleta", f"A API informou {total} ordens, mas so {len(seen)} vieram.")
+        offset += len(data)
+
+
+# ---------- comandos ----------
+
+def cmd_keygen(a):
+    key = HOME / "device_private.pem"
+    if key.exists() and not a.force:
+        raise Erro("chave_existe", "Ja existe uma chave. Trocar invalida o cadastro atual (--force).")
+    private_write(key, openssl("ecparam", "-name", "prime256v1", "-genkey", "-noout"))
+    return cmd_pubkey(a)
+
+
+def cmd_pubkey(a):
+    key = HOME / "device_private.pem"
+    if not key.exists():
+        raise Erro("sem_chave", "Rode keygen primeiro.")
+    pem = openssl("ec", "-in", str(key), "-pubout").decode()
+    b64 = "".join(l for l in pem.splitlines() if "-----" not in l)
+    out = {"publicKey": b64, "fingerprint": hashlib.sha256(base64.b64decode(b64)).hexdigest()[:16]}
+    if a.user:
+        user = a.user.lstrip("@")
+        if not re.fullmatch(r"[A-Za-z0-9._-]{2,40}", user):
+            raise Erro("usuario_invalido", "Nome de usuario invalido.")
+        out["message"] = f"Gere uma apiKey para o usuario @{user}, publicKey {b64}. Comando: /cadastrar"
+        out["whatsappLink"] = f"https://wa.me/{SUPORTE}?text=" + urllib.parse.quote(out["message"], safe="")
+    return out
+
+
+def cmd_set_key(a):
+    k = sys.stdin.read().strip()
+    if not k or re.search(r"\s", k) or "PRIVATE" in k:
+        raise Erro("api_key_invalida", "apiKey vazia ou em formato inesperado.")
+    private_write(HOME / "api_key", k.encode())
+    return {"ok": True}
+
+
+def cmd_status(a):
+    ft, st = api("GET", "/config/app-features"), api("GET", "/users/status")
+    p = partner(st)
+    return {"environment": os.environ.get("TAPPIX_ENV", "sandbox"),
+            "buyEnabled": ft.get("buyEnabled"), "maintenanceMode": ft.get("maintenanceMode"),
+            "commerceEnabled": st.get("commerceEnabled"), "level": st.get("level"),
+            "dailyUsed": st.get("dailyUsed"), "dailyLimit": st.get("dailyLimit"),
+            "documentRequiredFrom": p.get("kycLimitNoKyc")}
+
+
+def cmd_wallets(a):
+    return api("GET", "/users/wallets")
+
+
+def cmd_check(a):
+    return decide(amount_arg(a.amount), a.customer, a.has_document)
+
+
+def cmd_quote(a):
+    """Simulacao de taxas. Nao cria ordem."""
+    x = contract()["buy_extra"]
+    q = api("POST", "/orders/buy/quote", body={"amountBrl": float(amount_arg(a.amount)),
+                                               "asset": x["toAsset"], "network": x["toNetwork"]})
+    return {k: q.get(k) for k in ("grossAmount", "partnerFeeTotal", "tappixFeeTotal", "netAmount", "asset")}
+
+
+def cmd_buy(a):
+    amount = amount_arg(a.amount)
+    doc = valid_document(sys.stdin.read()) if a.document_stdin else None
+    if not a.approved:
+        raise Erro("falta_aprovacao", "Mostre valor, produto e cliente ao lojista e so use --approved apos o sim.")
+    now = datetime.now(timezone.utc)
+    for r in ledger():
+        igual = (r["customer"].casefold() == a.customer.casefold() and dec(r["amountBrl"]) == amount)
+        if not igual or a.allow_duplicate:
+            continue
+        if r["status"] == "unknown":
+            raise Erro("ordem_incerta", "Uma tentativa igual ficou sem resposta. Confira no app se a ordem "
+                                        "existe antes de repetir com --allow-duplicate.")
+        if r["status"] == "pending" and parse_dt(r["expiresAt"]) > now:
+            raise Erro("ordem_duplicada", f"Ja existe cobranca aberta igual: {r['orderId']}")
+    d = decide(amount, a.customer, bool(doc))
+    if d["decision"] != "ok":
+        return d
+    c = contract()
+    body = {**c["buy_extra"], c["buy_fields"]["amount"]: float(amount)}
+    if doc:
+        body[c["buy_fields"]["payer_document"]] = format_document(doc)
+        if a.payer_name:
+            body[c["buy_fields"]["payer_name"]] = a.payer_name.strip()
+    # Grava antes do POST: se a rede cair, a tentativa nao se perde nem e repetida.
+    row = {"localId": str(uuid.uuid4()), "orderId": None, "status": "unknown", "customer": a.customer,
+           "description": a.description, "amountBrl": str(amount), "withDocument": bool(doc),
+           "createdAt": now.strftime("%Y-%m-%dT%H:%M:%SZ"), "expiresAt": None}
+    save_ledger(ledger() + [row])
+    try:
+        o = api("POST", "/orders/buy", body=body)
+    except Erro as e:
+        if e.code in ("sem_resposta", "erro_api"):
+            raise Erro("ordem_incerta", "Sem confirmacao da API. NAO repita: confira no app se a ordem foi criada.")
+        save_ledger([r for r in ledger() if r["localId"] != row["localId"]])
+        raise
+    if not UUID_RE.fullmatch(str(o.get("orderId"))) or not o.get("expiresAt"):
+        raise Erro("ordem_incerta", "Resposta incompleta da API. Confira no app antes de repetir.")
+    rows = ledger()
+    for r in rows:
+        if r["localId"] == row["localId"]:
+            r.update(orderId=o["orderId"], status=o.get("status") or "pending", expiresAt=o["expiresAt"])
+    save_ledger(rows)
+    if o.get("amountBrl") is not None and dec(o["amountBrl"]) != amount:
+        raise Erro("valor_divergente", f"A ordem {o['orderId']} voltou com valor diferente. Nao envie ao cliente.")
+    if not o.get("pixCode"):
+        o = {**o, **{k: v for k, v in get_order(o["orderId"]).items() if v is not None}}
+    if not o.get("pixCode"):
+        raise Erro("sem_pix", f"Ordem {o['orderId']} criada sem codigo Pix. Consulte de novo antes de enviar.")
+    v = {**order_view(o), "decision": "ok", "customer": a.customer, "description": a.description}
+    qr = str(o.get("pixQrCode") or "")
+    m = re.fullmatch(r"(?:data:image/png;base64,)?(iVBOR[A-Za-z0-9+/=]+)", qr)
+    if m:
+        p = HOME / f"qr-{o['orderId']}.png"
+        private_write(p, base64.b64decode(m[1]))
+        v["qrFile"] = str(p)
+    return v
+
+
+def cmd_order(a):
+    return order_view(get_order(a.id))
+
+
+def cmd_wait(a):
+    """Consulta ate status final, expiracao ou --max-seconds."""
+    stop, o = time.monotonic() + a.max_seconds, None
+    while True:
+        try:
+            o = get_order(a.id)
+        except Erro as e:
+            if e.code not in ("sem_resposta", "erro_api", "muitas_requisicoes"):
+                raise
+        if o:
+            venceu = o.get("expiresAt") and datetime.now(timezone.utc) > parse_dt(o["expiresAt"]) + timedelta(seconds=90)
+            if o.get("status") in FINAL or venceu:
+                return {**order_view(o), "final": o.get("status") in FINAL}
+        if time.monotonic() + a.interval > stop:
+            if not o:
+                raise Erro("sem_resposta", "Nao foi possivel consultar a ordem.")
+            return {**order_view(o), "final": False, "action": "Continuar consultando depois."}
+        time.sleep(a.interval)
+
+
+def cmd_open(a):
+    return [r for r in ledger() if r["status"] in ("pending", "unknown")]
+
+
+def summary(orders):
+    paid = [o for o in orders if o["status"] == "confirmed"]
+    gross = sum((dec(o["amountBrl"]) for o in paid), Decimal(0))
+    return {"paidCount": len(paid), "grossBrl": gross,
+            "netBrl": sum((dec(o["payoutBrl"]) for o in paid), Decimal(0)),
+            "averageBrl": (gross / len(paid)).quantize(Decimal("0.01")) if paid else None,
+            "expiredCount": sum(o["status"] == "expired" for o in orders)}
+
+
+def pct(now, before):
+    return ((now - before) / before * 100).quantize(Decimal("0.1")) if before else None
+
+
+def buckets(orders, by):
+    out = {}
+    for o in orders:
+        if o["status"] != "confirmed":
+            continue
+        d = parse_dt(o["createdAt"]).astimezone(BRT).date()
+        k = {"dia": d.isoformat(), "semana": (d - timedelta(days=d.weekday())).isoformat(),
+             "mes": f"{d:%Y-%m}", "trimestre": f"{d.year}-T{(d.month + 2) // 3}"}[by]
+        out[k] = out.get(k, Decimal(0)) + dec(o["amountBrl"])
+    return dict(sorted(out.items()))
+
+
+def report(orders, sales, days, today):
+    """sales: {orderId: linha do registro local}. Venda = compra do canal saas (API) ou do registro local."""
+    ini, prev = today - timedelta(days=days - 1), today - timedelta(days=2 * days - 1)
+
+    def between(a, b, known):
+        return [o for o in orders if o["type"] == "buy" and (o["id"] in sales or o.get("channel") == "saas") == known
+                and a <= parse_dt(o["createdAt"]).astimezone(BRT).date() <= b]
+    cur, old = between(ini, today, True), between(prev, ini - timedelta(days=1), True)
+    s, sp, prod = summary(cur), summary(old), {}
+    for o in cur:
+        if o["status"] == "confirmed":
+            n = sales.get(o["id"], {}).get("description", "Sem descrição")
+            prod[n] = prod.get(n, Decimal(0)) + dec(o["amountBrl"])
+    other = summary(between(ini, today, False))
+    return {"period": [ini.isoformat(), today.isoformat()], "sales": s, "previousPeriod": sp,
+            "grossChangePct": pct(s["grossBrl"], sp["grossBrl"]),
+            "byDay": buckets(cur, "dia"), "byWeek": buckets(cur, "semana"),
+            "byMonth": buckets(cur, "mes"), "byQuarter": buckets(cur, "trimestre"),
+            "byProduct": dict(sorted(prod.items(), key=lambda x: -x[1])),
+            "unidentifiedBuys": {"paidCount": other["paidCount"], "grossBrl": other["grossBrl"],
+                                 "note": "Compras fora da API (ex.: compra propria no app). Nao somar as vendas."}}
+
+
+def cmd_report(a):
+    if not 1 <= a.days <= 366:
+        raise Erro("periodo", "Use de 1 a 366 dias.")
+    today = datetime.now(BRT).date()
+    # Um dia de folga em cada ponta: a API pode filtrar em UTC; o corte exato e local.
+    orders = list_orders(today - timedelta(days=2 * a.days), today + timedelta(days=1))
+    return report(orders, {r["orderId"]: r for r in ledger() if r["orderId"]}, a.days, today)
+
+
+def main(argv=None):
+    p = argparse.ArgumentParser(description="Cliente Tappix Pay (consulta e cobranca)")
+    s = p.add_subparsers(dest="cmd", required=True)
+
+    def add(name, fn, *args):
+        q = s.add_parser(name)
+        q.set_defaults(fn=fn)
+        for n, k in args:
+            q.add_argument(n, **k)
+    flag, need = {"action": "store_true"}, {"required": True}
+    add("keygen", cmd_keygen, ("--force", flag), ("--user", {}))
+    add("pubkey", cmd_pubkey, ("--user", {}))
+    add("set-key", cmd_set_key)
+    add("status", cmd_status)
+    add("wallets", cmd_wallets)
+    add("check", cmd_check, ("--amount", need), ("--customer", need), ("--has-document", flag))
+    add("quote", cmd_quote, ("--amount", need))
+    add("buy", cmd_buy, ("--amount", need), ("--customer", need), ("--description", need),
+        ("--document-stdin", flag), ("--payer-name", {}), ("--approved", flag), ("--allow-duplicate", flag))
+    add("order", cmd_order, ("id", {}))
+    add("wait", cmd_wait, ("id", {}), ("--max-seconds", {"type": int, "default": 100}),
+        ("--interval", {"type": int, "default": 10}))
+    add("open", cmd_open)
+    add("report", cmd_report, ("--days", {"type": int, "required": True}))
+    a = p.parse_args(argv)
+    try:
+        out, rc = a.fn(a), 0
+    except Erro as e:
+        out, rc = {"error": e.code, "message": str(e)}, 1
+    print(json.dumps(out, ensure_ascii=False, indent=2,
+                     default=lambda v: float(v) if isinstance(v, Decimal) else str(v)))
+    return rc
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -1,0 +1,19 @@
+name: verificar
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  verificar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      # Sem actions de terceiros, de proposito.
+      - run: |
+          git init -q .
+          git fetch -q --depth 1 "https://github.com/$GITHUB_REPOSITORY" "$GITHUB_REF"
+          git checkout -q FETCH_HEAD
+      - run: python3 tools/check_repo.py
+      - run: python3 tests/test_tappix.py

@@ -1,0 +1,6 @@
+__pycache__/
+*.pem
+.env*
+.tappix/
+api_key
+vendas.json

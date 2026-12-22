@@ -1,0 +1,25 @@
+{
+  "_leia": "Contrato da API conforme o OpenAPI 1.0. Mudancas aqui alteram assinatura e cobranca: revisar com atencao.",
+  "headers": {
+    "api_key": "X-Api-Key",
+    "timestamp": "X-Timestamp",
+    "nonce": "X-Nonce",
+    "signature": "X-Signature"
+  },
+  "timestamp_format": "iso",
+  "signing_string": "{method}\n{full_path_query}\n{timestamp}\n{nonce}\n{body}",
+  "signature_encoding": "der-base64",
+  "sign_get": true,
+  "buy_fields": {
+    "amount": "amountBrl",
+    "payer_document": "cpfCnpj",
+    "payer_name": "nomeCompleto"
+  },
+  "buy_extra": {
+    "toAsset": "depix",
+    "toNetwork": "liquid",
+    "flagCommerce": true
+  },
+  "buy_minimum": "10.00",
+  "order_date_format": "%d-%m-%Y"
+}
