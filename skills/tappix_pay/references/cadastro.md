@@ -27,7 +27,7 @@ Se o lojista disser que já enviou ou que a Tappix respondeu, mas não colar o c
 >
 > Você pode cobrar até R$ [disponível] hoje. Agora apague a mensagem com o código, por segurança.
 >
-> Para fazer a primeira cobrança, me mande a foto do produto com o preço ou escreva **/pagar**.
+> Para fazer a primeira cobrança, me mande a foto do produto com o preço ou escreva **/pagar**. Para ver tudo o que eu faço, escreva **/ajuda**.
 
 7. **Conferir a carteira.** Mostre a carteira mascarada e peça para o lojista confirmar que é a dele.
 
