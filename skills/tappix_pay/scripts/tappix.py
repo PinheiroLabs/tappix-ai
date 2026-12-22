@@ -6,6 +6,8 @@ alteracao de carteira, e isso e proposital.
 """
 import argparse
 import base64
+import contextlib
+import fcntl
 import hashlib
 import json
 import os
@@ -33,6 +35,7 @@ UUID_RE = re.compile(r"[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}")
 SUPORTE = "5511925832923"
 FINAL = {"confirmed", "failed", "expired", "cancelled", "blocked", "refunded"}
 NAO_PAGAS = FINAL - {"confirmed"}
+ABERTAS = {"pending", "pending_pix2fa", "processing"}
 
 
 class Erro(Exception):
@@ -122,18 +125,22 @@ def ledger():
     return json.loads(p.read_text()) if p.exists() else []
 
 
-def save_ledger(rows):
-    private_write(HOME / "vendas.json", json.dumps(rows, ensure_ascii=False, indent=1).encode())
+@contextlib.contextmanager
+def editing():
+    """Le, altera e grava com trava: a verificacao em segundo plano roda junto com novas cobrancas."""
+    HOME.mkdir(mode=0o700, parents=True, exist_ok=True)
+    with open(HOME / ".lock", "w") as f:
+        fcntl.flock(f, fcntl.LOCK_EX)
+        rows = ledger()
+        yield rows
+        private_write(HOME / "vendas.json", json.dumps(rows, ensure_ascii=False, indent=1).encode())
 
 
 def update_ledger(order_id, **kw):
-    rows = ledger()
-    for r in rows:
-        if r.get("orderId") == order_id:
-            r.update(kw)
-            save_ledger(rows)
-            return r
-    return None
+    with editing() as rows:
+        for r in rows:
+            if r.get("orderId") == order_id:
+                r.update(kw)
 
 
 # ---------- HTTP ----------
@@ -424,8 +431,8 @@ def cmd_buy(a):
         if not igual or a.allow_duplicate:
             continue
         if r["status"] == "unknown":
-            raise Erro("ordem_incerta", "Uma tentativa igual ficou sem resposta. Confira no app se a ordem "
-                                        "existe antes de repetir com --allow-duplicate.")
+            raise Erro("ordem_incerta", "Uma tentativa igual ficou sem resposta. Rode orders para "
+                                        "localizar a ordem antes de repetir com --allow-duplicate.")
         if r["status"] == "pending" and parse_dt(r["expiresAt"]) > now:
             raise Erro("ordem_duplicada", f"Ja existe cobranca aberta igual: {r['orderId']}")
     d = decide(amount, a.customer, bool(doc))
@@ -441,21 +448,22 @@ def cmd_buy(a):
     row = {"localId": str(uuid.uuid4()), "orderId": None, "status": "unknown", "customer": a.customer,
            "description": a.description, "amountBrl": str(amount), "withDocument": bool(doc),
            "createdAt": now.strftime("%Y-%m-%dT%H:%M:%SZ"), "expiresAt": None}
-    save_ledger(ledger() + [row])
+    with editing() as rows:
+        rows.append(row)
     try:
         o = api("POST", "/orders/buy", body=body)
     except Erro as e:
         if e.code in ("sem_resposta", "erro_api"):
-            raise Erro("ordem_incerta", "Sem confirmacao da API. NAO repita: confira no app se a ordem foi criada.")
-        save_ledger([r for r in ledger() if r["localId"] != row["localId"]])
+            raise Erro("ordem_incerta", "Sem confirmacao da API. NAO repita: rode orders para ver se a ordem foi criada.")
+        with editing() as rows:
+            rows[:] = [r for r in rows if r["localId"] != row["localId"]]
         raise
     if not UUID_RE.fullmatch(str(o.get("orderId"))) or not o.get("expiresAt"):
-        raise Erro("ordem_incerta", "Resposta incompleta da API. Confira no app antes de repetir.")
-    rows = ledger()
-    for r in rows:
-        if r["localId"] == row["localId"]:
-            r.update(orderId=o["orderId"], status=o.get("status") or "pending", expiresAt=o["expiresAt"])
-    save_ledger(rows)
+        raise Erro("ordem_incerta", "Resposta incompleta da API. Rode orders antes de repetir.")
+    with editing() as rows:
+        for r in rows:
+            if r["localId"] == row["localId"]:
+                r.update(orderId=o["orderId"], status=o.get("status") or "pending", expiresAt=o["expiresAt"])
     if o.get("amountBrl") is not None and dec(o["amountBrl"]) != amount:
         raise Erro("valor_divergente", f"A ordem {o['orderId']} voltou com valor diferente. Nao envie ao cliente.")
     if not o.get("pixCode"):
@@ -487,6 +495,8 @@ def cmd_wait(a):
                 raise
         if o:
             venceu = o.get("expiresAt") and datetime.now(timezone.utc) > parse_dt(o["expiresAt"]) + timedelta(seconds=90)
+            if o.get("status") in FINAL:
+                update_ledger(a.id, notified=True)
             if o.get("status") in FINAL or venceu:
                 return {**order_view(o), "final": o.get("status") in FINAL}
         if time.monotonic() + a.interval > stop:
@@ -496,8 +506,100 @@ def cmd_wait(a):
         time.sleep(a.interval)
 
 
-def cmd_open(a):
-    return [r for r in ledger() if r["status"] in ("pending", "unknown")]
+def refresh(days):
+    """Atualiza o registro local com uma unica listagem da API, em vez de uma consulta por ordem."""
+    today = datetime.now(BRT).date()
+    api_orders = {o["id"]: o for o in list_orders(today - timedelta(days=days), today + timedelta(days=1))
+                  if o.get("type") == "buy" and o.get("channel") == "saas"}
+    antigas = [r["orderId"] for r in ledger() if r["status"] in ABERTAS and r["orderId"] not in api_orders]
+    avulsas = {i: api("GET", "/orders/" + i).get("status") for i in antigas}
+    with editing() as rows:
+        conhecidas = {r["orderId"] for r in rows}
+        for r in (r for r in rows if r["status"] == "unknown"):
+            # Tentativa sem resposta: liga a ordem da API se so uma combinar em valor e horario.
+            t0 = parse_dt(r["createdAt"])
+            c = [o for i, o in api_orders.items() if i not in conhecidas and dec(o["amountBrl"]) == dec(r["amountBrl"])
+                 and -5 <= (parse_dt(o["createdAt"]) - t0).total_seconds() <= 120]
+            if len(c) == 1:
+                r.update(orderId=c[0]["id"], status=c[0]["status"], expiresAt=c[0].get("expiresAt"))
+                conhecidas.add(r["orderId"])
+        for r in rows:
+            novo = api_orders.get(r["orderId"], {}).get("status") or avulsas.get(r["orderId"])
+            if novo:
+                r["status"] = novo
+            pago = api_orders.get(r["orderId"], {}).get("confirmedAt")
+            if pago:
+                r["paidAt"] = pago
+        for i, o in api_orders.items():
+            if i not in conhecidas:
+                rows.append({"localId": str(uuid.uuid4()), "orderId": i, "status": o["status"], "customer": "Sem nome",
+                             "description": "Sem descrição", "amountBrl": str(o["amountBrl"]), "withDocument": True,
+                             "createdAt": o["createdAt"], "expiresAt": o.get("expiresAt"),
+                             "paidAt": o.get("confirmedAt"), "notified": o["status"] in FINAL})
+        return list(rows)
+
+
+def row_view(r):
+    v = {k: r.get(k) for k in ("orderId", "customer", "description", "amountBrl", "status")}
+    if r.get("orderId"):
+        v.update(idShort=r["orderId"][:8], ref=r["orderId"][-6:].upper())
+    v["createdAtBrasilia"] = brt(r["createdAt"])
+    if r["status"] in ABERTAS and r.get("expiresAt"):
+        v["expiresAtBrasilia"] = brt(r["expiresAt"])
+        v["overdue"] = parse_dt(r["expiresAt"]) < datetime.now(timezone.utc)
+    for k in ("paidAt", "finishedAt", "carrier", "tracking"):
+        if r.get(k):
+            v[k] = brt(r[k]) if k.endswith("At") else r[k]
+    return v
+
+
+def cmd_orders(a):
+    """/pedidos: pendente, pago (falta despachar) e finalizado; vencidas e problemas a parte."""
+    if not 1 <= a.days <= 90:
+        raise Erro("periodo", "Use de 1 a 90 dias.")
+    corte = datetime.now(timezone.utc) - timedelta(days=a.days)
+    g = {"pendente": [], "pago": [], "finalizado": [], "vencido": [], "problema": []}
+    for r in sorted(refresh(a.days), key=lambda r: parse_dt(r["createdAt"])):
+        st = r["status"]
+        k = ("pendente" if st in ABERTAS else "vencido" if st in ("expired", "cancelled")
+             else "problema" if st != "confirmed" else "finalizado" if r.get("finishedAt") else "pago")
+        # Pendentes, pagos sem despacho e problemas aparecem sempre; o resto respeita o periodo.
+        if k in ("finalizado", "vencido") and parse_dt(r["createdAt"]) < corte:
+            continue
+        g[k].append(r)
+    return {k: {"count": len(v), "totalBrl": sum((dec(r["amountBrl"]) for r in v), Decimal(0)),
+                "orders": [row_view(r) for r in v]} for k, v in g.items()}
+
+
+def cmd_sync(a):
+    """Verificacao em segundo plano. Cada mudanca e devolvida uma unica vez."""
+    if not any(r["status"] in ABERTAS | {"unknown"} or (r["status"] in FINAL and not r.get("notified"))
+               for r in ledger()):
+        return {"paid": [], "expired": [], "problems": [], "openCount": 0}
+    refresh(1)
+    out = {"paid": [], "expired": [], "problems": []}
+    with editing() as rows:
+        for r in rows:
+            if r["status"] in FINAL and not r.get("notified"):
+                r["notified"] = True
+                out["paid" if r["status"] == "confirmed" else
+                    "expired" if r["status"] in ("expired", "cancelled") else "problems"].append(row_view(r))
+        out["openCount"] = sum(r["status"] in ABERTAS for r in rows)
+    return out
+
+
+def cmd_finish(a):
+    """/despachar e /finalizar: marca como finalizado. So aceita ordem paga, conferida na hora."""
+    if not any(r["orderId"] == a.id for r in ledger()):
+        raise Erro("nao_encontrado", "Pedido fora do registro. Rode orders primeiro.")
+    if a.undo:
+        update_ledger(a.id, finishedAt=None, carrier=None, tracking=None)
+    else:
+        if get_order(a.id).get("status") != "confirmed":
+            raise Erro("nao_pago", "Pedido sem pagamento confirmado. Nao libere a mercadoria.")
+        update_ledger(a.id, finishedAt=datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+                      carrier=a.carrier, tracking=a.tracking, notified=True)
+    return row_view(next(r for r in ledger() if r["orderId"] == a.id))
 
 
 def summary(orders):
@@ -580,7 +682,9 @@ def main(argv=None):
     add("order", cmd_order, ("id", {}))
     add("wait", cmd_wait, ("id", {}), ("--max-seconds", {"type": int, "default": 100}),
         ("--interval", {"type": int, "default": 10}))
-    add("open", cmd_open)
+    add("orders", cmd_orders, ("--days", {"type": int, "default": 7}))
+    add("sync", cmd_sync)
+    add("finish", cmd_finish, ("id", {}), ("--carrier", {}), ("--tracking", {}), ("--undo", flag))
     add("report", cmd_report, ("--days", {"type": int, "required": True}))
     a = p.parse_args(argv)
     try:

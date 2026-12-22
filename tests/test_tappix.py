@@ -1,5 +1,5 @@
 """Testes contra uma API simulada que confere a assinatura como descrito no OpenAPI."""
-import base64, contextlib, hashlib, io, json, os, re, stat, subprocess, sys, tempfile, threading, unittest
+import base64, contextlib, hashlib, io, json, os, re, uuid, stat, subprocess, sys, tempfile, threading, unittest
 from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
 from http.server import BaseHTTPRequestHandler, HTTPServer
@@ -33,14 +33,18 @@ class API(BaseHTTPRequestHandler):
         if path == "/users/status": return self.reply(S.status)
         if path == "/orders/buy":
             S.posts.append(json.loads(body))
+            oid = OID if len(S.posts) == 1 else str(uuid.uuid4())
+            S.orders[oid] = {"id": oid, "type": "buy", "channel": "saas", "status": "pending", "payoutBrl": 1,
+                             "amountBrl": S.posts[-1]["amountBrl"], "createdAt": t.datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.5Z"),
+                             "expiresAt": "2099-01-01T00:00:00Z"}
             if S.fail: return self.reply({}, 502)
             exp = (datetime.now(timezone.utc) + timedelta(minutes=20)).strftime("%Y-%m-%dT%H:%M:%S.123456Z")
-            return self.reply({"orderId": OID, "status": "pending", "pixCode": "000201", "pixQrCode": "string",
+            return self.reply({"orderId": oid, "status": "pending", "pixCode": "000201", "pixQrCode": "string",
                                "amountBrl": f"{S.posts[-1]['amountBrl']:.2f}", "expiresAt": exp}, 201)
         if path == "/orders":
-            return self.reply({"data": [], "pagination": {"limit": 100, "offset": 0, "total": 0}})
+            return self.reply({"data": list(S.orders.values()), "pagination": {"limit": 100, "offset": 0, "total": len(S.orders)}})
         if path == "/orders/" + OID:
-            return self.reply({"orderId": OID, "status": "confirmed", "type": "buy", "amountBrl": 300.0,
+            return self.reply({"orderId": OID, "status": S.orders.get(OID, {}).get("status", "confirmed"), "type": "buy", "amountBrl": 300.0,
                                "expiresAt": "2026-12-10T18:09:11Z"})
         self.reply({}, 404)
     do_GET = do_POST = handle_any
@@ -51,7 +55,7 @@ class Base(unittest.TestCase):
         d = tempfile.TemporaryDirectory(); self.addCleanup(d.cleanup)
         self.tmp = Path(d.name)
         self.s = HTTPServer(("127.0.0.1", 0), API)
-        self.s.tmp, self.s.posts, self.s.fail = self.tmp, [], False
+        self.s.tmp, self.s.posts, self.s.fail, self.s.orders = self.tmp, [], False, {}
         self.s.features = {"buyEnabled": True, "maintenanceMode": False}
         self.s.status = {"commerceEnabled": True, "dailyUsed": 0, "dailyLimit": 6000.0, "partnerFees": [
             {"asset": "DEPIX", "kycLimitNoKyc": 100.0, "kycLimitWithKyc": 6000.0}]}
@@ -137,10 +141,49 @@ class Tests(Base):
         self.assertEqual(len(self.s.posts), 2)
 
     def test_wait_updates_ledger(self):
-        self.buy("20")
+        self.buy("20"); self.s.orders[OID]["status"] = "confirmed"
         r = self.run_("wait", OID)
         self.assertTrue(r["final"]); self.assertEqual(r["status"], "confirmed")
-        self.assertEqual(self.run_("open"), [])
+        self.assertEqual(self.run_("sync")["paid"], [])  # wait ja avisou
+
+    def count(self):
+        return {k: v["count"] for k, v in self.run_("orders").items() if v["count"]}
+
+    def test_order_lifecycle(self):
+        for n, v in (("Ana", "20"), ("Mateus", "30"), ("Tiago", "40")):
+            self.buy(v, customer=n)
+        self.assertEqual(self.count(), {"pendente": 3})
+        self.assertEqual(self.run_("finish", OID)["error"], "nao_pago")
+        ids = list(self.s.orders)
+        self.s.orders[ids[0]].update(status="confirmed", confirmedAt="2026-12-22T21:12:00.1Z"); self.s.orders[ids[1]]["status"] = "expired"
+        r = self.run_("sync")
+        self.assertEqual([x["customer"] for x in r["paid"]], ["Ana"])
+        self.assertIn("18:12", r["paid"][0]["paidAt"])
+        self.assertEqual([x["customer"] for x in r["expired"]], ["Mateus"]); self.assertEqual(r["openCount"], 1)
+        self.assertEqual(self.run_("sync")["paid"], [])
+        self.assertEqual(self.count(), {"pendente": 1, "pago": 1, "vencido": 1})
+        self.assertEqual(self.run_("finish", OID, "--tracking", "BR1")["tracking"], "BR1")
+        self.assertEqual(self.count(), {"pendente": 1, "finalizado": 1, "vencido": 1})
+        self.run_("finish", OID, "--undo"); self.assertEqual(self.count()["pago"], 1)
+
+    def test_uncertain_order_is_recovered(self):
+        self.s.fail = True; self.buy("30")
+        r = self.run_("orders")
+        self.assertEqual(r["pendente"]["orders"][0]["customer"], "Ana"); self.assertEqual(r["problema"]["count"], 0)
+
+    def test_order_outside_ledger_appears(self):
+        self.buy("20"); (t.HOME / "vendas.json").unlink()
+        self.assertEqual(self.run_("orders")["pendente"]["orders"][0]["customer"], "Sem nome")
+
+    def test_parallel_writes_are_not_lost(self):
+        self.buy("20")
+        with t.editing() as rows: rows[0]["n"] = 0
+        def inc():
+            for _ in range(20):
+                with t.editing() as rows: rows[0]["n"] += 1
+        ts = [threading.Thread(target=inc) for _ in range(4)]
+        [x.start() for x in ts]; [x.join() for x in ts]
+        self.assertEqual(t.ledger()[0]["n"], 80)
 
     def test_registration_link_has_no_secret(self):
         r = self.run_("pubkey", "--user", "@loja")

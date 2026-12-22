@@ -1,0 +1,49 @@
+# /pedidos e acompanhamento
+
+## Os três status
+
+| Status | Significa | Próximo passo |
+|---|---|---|
+| ⏳ Pendente | Cobrança gerada, ainda não paga | Esperar o cliente |
+| ✅ Pago | Pagamento confirmado, falta entregar | `/despachar` |
+| 📦 Finalizado | Mercadoria enviada ou entregue | Nada |
+
+Vencidos e problemas aparecem à parte.
+
+## /pedidos
+
+Rode `orders` (últimos 7 dias; use `--days N` se o lojista pedir outro período). Mostre primeiro o que pede ação e pule os grupos vazios:
+
+> ✅ **Pagos, falta despachar (2)**
+> 1. Ana 4821: roupa vermelha, R$ 100,00, pago às 18:12
+> 2. Babi 7710: tênis, R$ 89,90, pago às 18:20
+>
+> ⏳ **Pendentes (1)**
+> 3. Mateus 1234: boné, R$ 45,00, vence às 18:40
+>
+> 📦 **Finalizados (1)**
+> 4. Tiago 5566: camisa, R$ 60,00, Correios AA123456789BR
+>
+> Para marcar um envio, escreva **/despachar Ana**.
+
+Aceite filtros: `/pedidos pendentes`, `/pedidos pagos`, `/pedidos finalizados` ou `/pedidos Ana`. O comando é o mesmo; mostre só a parte pedida.
+
+- `overdue: true`: diga "venceu, aguardando confirmação".
+- `vencido`: mostre só a quantidade e ofereça gerar outra cobrança.
+- `problema`: mostre sempre, no topo, e oriente a falar com o suporte. Não libere a mercadoria.
+- "Sem nome" é uma cobrança da conta que não está no registro local. Pergunte de quem é, se importar.
+
+## Verificação em segundo plano
+
+Use **uma só** tarefa agendada para todas as cobranças, não uma por cliente.
+
+1. Ao criar uma cobrança, se a tarefa não existir, crie: rodar `sync` a cada 1 minuto ou no menor intervalo que você permitir.
+2. A cada rodada, avise o lojista só do que voltou. Se nada voltou, fique em silêncio.
+   - `paid`: "✅ Ana 4821 pagou R$ 100,00 (roupa vermelha). Quando enviar, escreva **/despachar Ana**."
+   - `expired`: "⏰ O Pix de Mateus 1234 venceu sem pagamento. Quer que eu gere outro?"
+   - `problems`: avise que houve um problema e oriente a falar com o suporte.
+3. Junte vários avisos da mesma rodada em uma mensagem.
+4. Com `openCount: 0`, encerre a tarefa. A próxima cobrança cria outra.
+5. Se der erro, tente na rodada seguinte. Depois de 3 erros seguidos, avise o lojista.
+
+Se você não consegue agendar tarefas ou o intervalo é longo, diga a verdade: "Não consigo avisar na hora. Escreva **/pedidos** para ver quem pagou."

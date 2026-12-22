@@ -13,9 +13,9 @@ PHONE = "5511925832923"
 SECRET = re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----|\bgh[pousr]_[A-Za-z0-9]{30,}|\b[0-9a-f]{64}\b")
 
 # Lista fechada: modulo novo, mesmo da biblioteca padrao, exige revisao.
-SKILL_MODULES = {"argparse", "base64", "datetime", "decimal", "hashlib", "json", "os", "pathlib", "re",
+SKILL_MODULES = {"argparse", "base64", "contextlib", "datetime", "decimal", "fcntl", "hashlib", "json", "os", "pathlib", "re",
                  "subprocess", "sys", "time", "urllib", "uuid"}
-DEV_MODULES = SKILL_MODULES | {"ast", "contextlib", "http", "io", "stat", "tappix", "tempfile", "threading",
+DEV_MODULES = SKILL_MODULES | {"ast", "http", "io", "stat", "tappix", "tempfile", "threading",
                                "unicodedata", "unittest"}
 SKILL_FILES = {"scripts/tappix.py", "scripts/contract.json"}
 MANIFESTS = re.compile(r"(requirements.*\.(txt|in)|constraints.*\.txt|pyproject\.toml|setup\.(py|cfg)|Pipfile.*"

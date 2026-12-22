@@ -22,10 +22,6 @@ O lojista encaminha para você o print do produto, ou informa o preço ou uma co
 3. **Aprovar.** Mostre: "Cobrar R$ 129,90 de Ana 4821 por Tênis X?" e espere o sim.
 4. **Criar.** `buy --amount 129.90 --customer "Ana 4821" --description "Tênis X" --approved`. O CPF/CNPJ vai pela entrada padrão, com `--document-stdin`. Se o lojista informar o nome completo do pagador, inclua `--payer-name`.
 5. **Entregar.** Use a mensagem "Cobrança", com `pixCode`, `idShort`, `ref`, valor e `expiresAtBrasilia`. Envie o código Pix sozinho em outra mensagem, para facilitar a cópia. Se vier `qrFile`, envie a imagem também. Não use sites de terceiros para gerar QR Code.
-6. **Acompanhar.** Rode `wait <orderId>`. Com `final: false`, continue consultando em segundo plano até o vencimento.
-   - `confirmed`: avise o lojista que foi pago e lembre do `/despachar`.
-   - `pending`, `pending_pix2fa` ou `processing`: ainda não está pago. Continue esperando.
-   - `blocked`, `failed` ou `refunded`: não libere a mercadoria nem gere outra cobrança. Oriente o lojista a falar com o suporte. Pagamento por conta de outra pessoa pode suspender temporariamente a conta do lojista.
-   - `expired` ou vencido: avise o lojista e ofereça gerar outra.
+6. **Acompanhar.** Ligue a verificação em segundo plano descrita em `pedidos.md`. Diga ao lojista: "Vou acompanhar e te aviso quando [cliente] pagar." Só prometa isso se a verificação estiver mesmo ligada.
 
 Se o cliente disser que pagou e a ordem não estiver `confirmed`, diga ao lojista para esperar e, depois do vencimento, falar com o suporte. Não libere a mercadoria.
