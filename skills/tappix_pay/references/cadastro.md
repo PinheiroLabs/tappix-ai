@@ -1,16 +1,30 @@
 # /cadastrar
 
-Faça um passo por vez e espere o lojista confirmar.
+Faça um passo por vez e espere o lojista. Fale simples: diga **"código de acesso"**, nunca "apiKey", "chave pública" ou "fingerprint". Só mostre esses dados se o suporte da Tappix pedir ao lojista.
 
-0. **Muse certo.** Se o lojista usa o WhatsApp Business, explique que ele continua atendendo por lá, mas fala com você pelo app do Muse, por https://muse.ai ou pelo WhatsApp comum. O "Assistente para empresas" é outro produto.
-1. **Conta no app.** Baixar o app em https://tappixpay.com, criar a conta, fazer a primeira compra e ativar a carteira. Quem se cadastra com CNPJ já recebe o modo comércio. Com CPF, ele é liberado conforme o nível da conta sobe.
-2. **Nome de usuário.** Pergunte o @usuário da Tappix. Não peça senha, código de verificação nem frase de recuperação.
-3. **Chaves.** Rode `keygen --user @usuario`. Se responder `chave_existe`, use `pubkey --user @usuario`. Só troque a chave com `--force` se o lojista confirmar, porque o cadastro atual deixa de valer.
-4. **Pedido da apiKey.** Entregue o `whatsappLink`. O lojista toca, confere a mensagem e envia para a Tappix pelo próprio WhatsApp. A mensagem leva só o @usuário e a chave pública.
-5. **Confirmação.** A Tappix confirma com o dono da conta antes de liberar. Informe o `fingerprint` ao lojista para ele comparar, se for pedido.
-6. **Guardar a apiKey.** Se você tiver um campo seguro para credenciais, use-o. Senão, o lojista cola a chave aqui. Grave com `set-key`, passando a chave pela entrada padrão, nunca como argumento. Depois, oriente a apagar a mensagem com a chave.
-7. **Teste.** Rode `status` e `wallets`. Mostre se o modo comércio está ativo, o limite do dia e a carteira mascarada, e peça para o lojista conferir se a carteira é dele.
+1. **Muse certo.** Se o lojista usa o WhatsApp Business, explique que ele continua atendendo por lá, mas fala com você pelo app do Muse, por https://muse.ai ou pelo WhatsApp comum. O "Assistente para empresas" é outro produto.
+2. **Conta no app.** Baixar o app em https://tappixpay.com, criar a conta, fazer a primeira compra e ativar a carteira. Quem se cadastra com CNPJ já recebe o modo comércio. Com CPF, ele é liberado conforme o nível da conta sobe.
+3. **Nome de usuário.** Pergunte o @usuário da Tappix. Não peça senha, código de verificação do login nem frase de recuperação.
+4. **Pedir o acesso.** Rode `keygen --user @usuario`. Se responder `chave_existe`, use `pubkey --user @usuario`. Só use `--force` se o lojista confirmar, porque o acesso atual deixa de valer. Envie este texto, com o `whatsappLink` logo abaixo:
 
-Se `commerceEnabled` for `false`, ainda não é possível cobrar terceiros. Explique as duas formas de liberar e indique https://tappixpay.com/#planos e https://tappixpay.com/#limites.
+> Falta só liberar o seu acesso à Tappix Pay.
+>
+> 👇 **Toque no link abaixo.** Ele abre o WhatsApp da Tappix Pay com uma mensagem pronta. É só tocar em **enviar**, sem mudar nada.
+>
+> A Tappix vai te responder com um código de acesso. Quando chegar, **copie e cole aqui**.
 
-Se a apiKey ou a chave privada vazar, oriente a pedir o cancelamento ao suporte e refazer o cadastro.
+5. **Guardar o código.** O código de acesso é a apiKey. Se você tiver um campo seguro para credenciais, use-o. Senão, o lojista cola aqui. Grave com `set-key`, pela entrada padrão, nunca como argumento, e não repita o código na resposta.
+6. **Testar.** Rode `status` e `wallets`.
+   - Se der erro, não diga que está conectado. Explique em linguagem simples e, com `credencial_recusada`, peça para conferir se o código foi copiado inteiro.
+   - Se `commerceEnabled` for `false`, avise que a conta está conectada, mas ainda não pode cobrar clientes. Explique as duas formas de liberar e indique https://tappixpay.com/#planos e https://tappixpay.com/#limites.
+   - Se estiver tudo certo, envie o texto abaixo. O disponível é `dailyLimit` menos `dailyUsed`.
+
+> Tudo certo! Sua conta está conectada. ✅
+>
+> Você pode cobrar até R$ [disponível] hoje. Agora apague a mensagem com o código, por segurança.
+>
+> Para fazer a primeira cobrança, me mande a foto do produto com o preço ou escreva **/pagar**.
+
+7. **Conferir a carteira.** Mostre a carteira mascarada e peça para o lojista confirmar que é a dele.
+
+Se o código de acesso vazar, oriente a pedir o cancelamento ao suporte e refazer o cadastro.
