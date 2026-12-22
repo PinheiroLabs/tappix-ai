@@ -1,4 +1,4 @@
-# /pagar
+# /pagar, /receber ou /cobrar
 
 O lojista encaminha para você o print do produto, ou informa o preço ou uma cobrança vencida.
 

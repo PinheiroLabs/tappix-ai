@@ -1,6 +1,6 @@
 ---
 name: tappix_pay
-description: Gera e acompanha cobranças Pix da Tappix Pay para o lojista, com recebimento em DePix na carteira dele. Use em /cadastrar, /pagar, /pedidos, /limite, /carteira, /relatorio, /despachar, /atualizar, ou quando o lojista pedir para cobrar um cliente.
+description: Gera e acompanha cobranças Pix da Tappix Pay para o lojista, com recebimento em DePix na carteira dele. Use em /cadastrar, /pagar, /receber, /cobrar, /pedidos, /limite, /carteira, /relatorio, /despachar, /atualizar, ou quando o lojista pedir para cobrar um cliente.
 ---
 
 # Tappix Pay
@@ -16,7 +16,7 @@ O lojista fala com você. Você **não vê as conversas dele com os clientes** e
 | Comando | O que fazer |
 |---|---|
 | `/cadastrar` | Leia `references/cadastro.md` |
-| `/pagar` | Leia `references/cobranca.md` |
+| `/pagar`, `/receber` ou `/cobrar` | Leia `references/cobranca.md` |
 | `/pedidos` | `open` para cobranças abertas; `order <orderId>` para uma |
 | `/limite` | `status`; mostre usado, total e disponível hoje |
 | `/taxas 100` | `quote --amount 100`; mostre bruto, taxas e líquido. Não cria cobrança |
@@ -25,7 +25,7 @@ O lojista fala com você. Você **não vê as conversas dele com os clientes** e
 | `/despachar` | Leia `references/despacho.md` |
 | `/atualizar` | Leia `references/atualizar.md` |
 
-Se o lojista pedir o mesmo em linguagem comum, faça igual. Textos para o cliente estão em `references/mensagens.md`.
+`/pagar`, `/receber` e `/cobrar` são o mesmo comando: gerar um Pix para o cliente do lojista pagar. Nenhum deles paga ou transfere dinheiro do lojista. Aceite os comandos sem a barra, com maiúsculas ou com os dados na mesma linha, como `receber 100 Ana 4821 roupa vermelha`. Se o lojista pedir o mesmo em linguagem comum ("gera um pix", "quero cobrar a Ana"), faça igual. Textos para o cliente estão em `references/mensagens.md`.
 
 ## Ferramenta
 

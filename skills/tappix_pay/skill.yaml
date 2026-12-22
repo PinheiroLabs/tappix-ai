@@ -1,5 +1,5 @@
 name: tappix_pay
 title: "Tappix Pay: cobrança por Pix"
-description: "Gera e acompanha cobranças Pix da Tappix Pay para o lojista, com recebimento em DePix na carteira dele. Use em /cadastrar, /pagar, /pedidos, /limite, /carteira, /relatorio, /despachar, /atualizar, ou quando o lojista pedir para cobrar um cliente."
+description: "Gera e acompanha cobranças Pix da Tappix Pay para o lojista, com recebimento em DePix na carteira dele. Use em /cadastrar, /pagar, /receber, /cobrar, /pedidos, /limite, /carteira, /relatorio, /despachar, /atualizar, ou quando o lojista pedir para cobrar um cliente."
 category: "Work and knowledge"
 include_in_prompt: false
