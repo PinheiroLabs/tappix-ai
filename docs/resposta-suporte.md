@@ -7,6 +7,8 @@ Antes de responder: confira se o pedido veio do telefone ou e-mail da conta e ca
 **Mensagem 1**
 > Oi, @usuario! Seu acesso foi liberado. ✅
 >
-> Copie o código da próxima mensagem e cole na conversa com o seu Muse. Não compartilhe com mais ninguém.
+> **Falta um passo:** copie o código da próxima mensagem, volte para a conversa com o seu Muse e cole lá. Ele não recebe esta mensagem sozinho.
+>
+> Não compartilhe o código com mais ninguém.
 
 **Mensagem 2:** só o código, sem mais nada, para o lojista copiar com um toque longo.

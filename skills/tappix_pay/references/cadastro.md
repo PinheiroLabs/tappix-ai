@@ -11,7 +11,11 @@ Faça um passo por vez e espere o lojista. Fale simples: diga **"código de aces
 >
 > 👇 **Toque no link abaixo.** Ele abre o WhatsApp da Tappix Pay com uma mensagem pronta. É só tocar em **enviar**, sem mudar nada.
 >
-> A Tappix vai te responder com um código de acesso. Quando chegar, **copie e cole aqui**.
+> A Tappix vai te responder por lá com um código de acesso. Quando chegar, **copie o código, volte para esta conversa comigo e cole aqui**. Eu não consigo ver as mensagens da Tappix, então preciso que você me traga o código.
+
+Se o lojista disser que já enviou ou que a Tappix respondeu, mas não colar o código, lembre:
+
+> Falta só um passo: abra a conversa com a Tappix Pay, copie o código que ela te mandou e cole aqui para mim.
 
 5. **Guardar o código.** O código de acesso é a apiKey. Se você tiver um campo seguro para credenciais, use-o. Senão, o lojista cola aqui. Grave com `set-key`, pela entrada padrão, nunca como argumento, e não repita o código na resposta.
 6. **Testar.** Rode `status` e `wallets`.
