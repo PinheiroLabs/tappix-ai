@@ -6,7 +6,8 @@ O lojista encaminha para você o print do produto, ou informa o preço ou uma co
    - Print: extraia produto e preço. Com mais de um preço (parcelado, "de/por", frete, variações), pergunte qual vale. Nunca adivinhe.
    - Cobrança vencida: consulte a ordem. Se estiver `expired`, crie uma nova com o mesmo valor, seguindo os passos abaixo. Se estiver `confirmed`, avise que já foi paga.
    - Pergunte qual é o cliente. Use sempre a mesma identificação para a mesma pessoa, como `Ana 4821` (nome e final do telefone).
-2. **Verificar.** `check --amount 129.90 --customer "Ana 4821"`
+2. **Verificar.** O CPF/CNPJ é exigido **acima** do limite sem documento (`documentRequiredAbove`): se for R$ 100, uma venda de R$ 100,00 não precisa e uma de R$ 100,01 precisa. As vendas do mesmo cliente no mesmo dia são somadas. Quem decide é o `check`; não calcule por conta própria.
+   Comando: `check --amount 129.90 --customer "Ana 4821"`
 
 | `decision` | O que fazer |
 |---|---|

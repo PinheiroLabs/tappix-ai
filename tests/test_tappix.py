@@ -84,8 +84,12 @@ class Tests(Base):
         self.assertIn("horário de Brasília", r["expiresAtBrasilia"])
         self.assertNotIn("cpfCnpj", self.s.posts[0])
 
-    def test_document_at_and_above_limit(self):
-        self.assertEqual(self.buy("100")["decision"], "precisa_documento")
+    def test_exact_limit_needs_no_document(self):
+        self.assertEqual(self.buy("100")["decision"], "ok")
+        self.assertNotIn("cpfCnpj", self.s.posts[0])
+
+    def test_document_above_limit(self):
+        self.assertEqual(self.buy("100.01")["decision"], "precisa_documento")
         self.assertEqual(self.s.posts, [])
         self.assertEqual(self.buy("300", "--document-stdin", stdin="529.982.247-25")["decision"], "ok")
         self.assertEqual(self.s.posts[0]["cpfCnpj"], "529.982.247-25")

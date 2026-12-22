@@ -282,7 +282,7 @@ def decide(amount, customer, has_doc):
         return {**out, "decision": "acima_do_maximo", "action": "Valor acima do maximo por pagador."}
     # Sem o limite na resposta, exige documento (falha para o lado seguro).
     kyc = dec(p.get("kycLimitNoKyc") or 0)
-    if not has_doc and amount + no_doc_today(customer) >= kyc:
+    if not has_doc and amount + no_doc_today(customer) > kyc:
         return {**out, "decision": "precisa_documento",
                 "action": "Pedir CPF/CNPJ do pagador. Nao dividir a venda para evitar."}
     return {**out, "decision": "ok"}
@@ -363,7 +363,7 @@ def cmd_status(a):
             "buyEnabled": ft.get("buyEnabled"), "maintenanceMode": ft.get("maintenanceMode"),
             "commerceEnabled": st.get("commerceEnabled"), "level": st.get("level"),
             "dailyUsed": st.get("dailyUsed"), "dailyLimit": st.get("dailyLimit"),
-            "documentRequiredFrom": p.get("kycLimitNoKyc")}
+            "documentRequiredAbove": p.get("kycLimitNoKyc")}
 
 
 def cmd_diag(a):
