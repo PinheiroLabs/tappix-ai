@@ -45,7 +45,7 @@ Ele responde em JSON. Se vier `error`, explique a `message` em linguagem simples
 
 `diag` é só para quando o suporte da Tappix pedir. Mostre a resposta completa dele, que não contém segredos.
 
-O ambiente padrão é o de testes (sandbox). Só use `TAPPIX_ENV=production` se o lojista pedir para operar de verdade e já tiver uma apiKey de produção. Em sandbox, avise que a cobrança é de teste e não deve ir para um cliente.
+**Produção é o padrão: as cobranças são reais.** O sandbox é só para testes da equipe Tappix. Use-o apenas se a pessoa pedir "sandbox", com `TAPPIX_ENV=sandbox` antes de **todos** os comandos, inclusive os da verificação em segundo plano. Os dados de teste ficam em `~/.tappix-sandbox`, separados de `~/.tappix`. Nunca copie chaves ou pedidos entre as pastas. Em sandbox, avise que a cobrança é de teste e não deve ir para um cliente.
 
 ## Regras que valem sempre
 

@@ -2,7 +2,7 @@
 
 Skill para agentes de IA cobrarem por Pix com a [Tappix Pay](https://tappixpay.com). Feita primeiro para o Muse, no formato aberto `SKILL.md`.
 
-> **Situação: v0.1.0, em piloto.** O padrão é o ambiente de testes (sandbox).
+> **Versão v0.1.0, em piloto.** As cobranças são reais. Para testar sem dinheiro, peça acesso ao sandbox ao suporte da Tappix.
 
 ## Confira se este é o link oficial
 

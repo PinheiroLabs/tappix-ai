@@ -30,7 +30,9 @@ HOSTS = {
 }
 # Brasilia nao tem horario de verao desde 2019; offset fixo evita depender de tzdata.
 BRT = timezone(timedelta(hours=-3))
-HOME = Path(os.environ.get("TAPPIX_HOME", Path.home() / ".tappix"))
+ENV = os.environ.get("TAPPIX_ENV", "production")
+# Pastas separadas: chave e pedidos de teste nunca se misturam com os reais.
+HOME = Path(os.environ.get("TAPPIX_HOME", Path.home() / (".tappix-sandbox" if ENV == "sandbox" else ".tappix")))
 CONTRACT = Path(__file__).with_name("contract.json")
 UUID_RE = re.compile(r"[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}")
 SUPORTE = "5511925832923"
@@ -215,10 +217,9 @@ class SemRedirect(urllib.request.HTTPRedirectHandler):
 
 
 def base_url():
-    env = os.environ.get("TAPPIX_ENV", "sandbox")
-    if env not in HOSTS:
+    if ENV not in HOSTS:
         raise Erro("ambiente", "TAPPIX_ENV deve ser sandbox ou production.")
-    return HOSTS[env]
+    return HOSTS[ENV]
 
 
 def build_request(method, path, query=None, body=None, c=None):
@@ -485,7 +486,7 @@ def cmd_set_key(a):
 def cmd_status(a):
     ft, st = api("GET", "/config/app-features"), api("GET", "/users/status")
     p = partner(st)
-    return {"environment": os.environ.get("TAPPIX_ENV", "sandbox"),
+    return {"environment": ENV,
             "buyEnabled": ft.get("buyEnabled"), "maintenanceMode": ft.get("maintenanceMode"),
             "commerceEnabled": st.get("commerceEnabled"), "level": st.get("level"),
             "dailyUsed": st.get("dailyUsed"), "dailyLimit": st.get("dailyLimit"),
@@ -494,7 +495,7 @@ def cmd_status(a):
 
 def cmd_diag(a):
     """Descobre por que a API recusa a credencial. So GET, so sandbox, sem mostrar segredos."""
-    if os.environ.get("TAPPIX_ENV", "sandbox") != "sandbox":
+    if ENV != "sandbox":
         raise Erro("ambiente", "O diagnostico so roda no sandbox.")
     c = contract()
     kf = HOME / "api_key"

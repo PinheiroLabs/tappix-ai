@@ -80,7 +80,7 @@ class Base(unittest.TestCase):
             {"asset": "DEPIX", "kycLimitNoKyc": 100.0, "kycLimitWithKyc": 6000.0}]}
         threading.Thread(target=self.s.serve_forever, daemon=True).start()
         self.addCleanup(self.s.server_close); self.addCleanup(self.s.shutdown)
-        for p in (mock.patch.object(t, "HOME", self.tmp / "home"),
+        for p in (mock.patch.object(t, "HOME", self.tmp / "home"), mock.patch.object(t, "ENV", "sandbox"),
                   mock.patch.dict(t.HOSTS, sandbox=f"http://127.0.0.1:{self.s.server_port}{PREFIX}")):
             p.start(); self.addCleanup(p.stop)
         self.run_("keygen"); self.run_("set-key", stdin="k123\n")
@@ -337,7 +337,7 @@ class Tests(Base):
         self.assertEqual([x["http"] for x in r["tests"]], [200, 401, 200, 401])
         self.assertEqual(r["conclusion"], "credencial_ok")
         self.assertIn("recusado [apiKey]", r["tests"][1]["reply"]); self.assertNotIn("k123", json.dumps(r))
-        with mock.patch.dict(os.environ, TAPPIX_ENV="production"):
+        with mock.patch.object(t, "ENV", "production"):
             self.assertEqual(self.run_("diag")["error"], "ambiente")
 
     def test_diag_conclusions(self):
@@ -426,6 +426,15 @@ class Tests(Base):
 
 
 class Pure(unittest.TestCase):
+    def test_environments_are_separate(self):
+        code = "import sys; sys.path.insert(0, sys.argv[1]); import tappix as t; print(t.base_url(), t.HOME.name)"
+        script = str(Path(t.__file__).parent)
+        for env, url, home in ((None, "https://saas.tappixpay.com/", ".tappix"), ("sandbox", "https://saas-sandbox.tappixpay.com/", ".tappix-sandbox")):
+            e = {k: v for k, v in os.environ.items() if not k.startswith("TAPPIX_")}
+            if env: e["TAPPIX_ENV"] = env
+            out = subprocess.run([sys.executable, "-c", code, script], env=e, capture_output=True, text=True).stdout.split()
+            self.assertTrue(out[0].startswith(url)); self.assertEqual(out[1], home)
+
     def test_documents(self):
         for ok in ("529.982.247-25", "67.907.459/0001-44", "12.ABC.345/01DE-35"):
             t.valid_document(ok)
