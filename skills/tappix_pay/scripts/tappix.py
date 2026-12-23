@@ -332,7 +332,8 @@ def pix_crc(text):
 
 
 def customer_message(o, customer, description):
-    """Mensagem unica para encaminhar. O codigo vai em bloco: fora dele o WhatsApp come os asteriscos."""
+    """Mensagem unica para encaminhar. O codigo vai entre crases simples: sem elas os asteriscos somem,
+    e com crases triplas o WhatsApp mostra "JavaScript" ou mistura o rotulo ao codigo."""
     pix = o["pixCode"]
     if pix[-8:-4] != "6304" or pix_crc(pix[:-4]) != pix[-4:].upper() or "`" in pix or "\n" in pix:
         raise Erro("pix_invalido", f"A ordem {o.get('orderId')} veio com codigo Pix invalido. Nao envie ao cliente.")
@@ -342,7 +343,7 @@ def customer_message(o, customer, description):
     valor = f"{dec(v['amountBrl']):,.2f}".replace(",", "x").replace(".", ",").replace("x", ".")
     linhas = [f"Oi, {nome}! Segue o Pix da sua compra:" if nome else "Oi! Segue o Pix da sua compra:", "",
               f"**{limpo(description)}**: R$ {valor}", f"Pedido {v['idShort']}-{v['ref']}",
-              f"Válido até {v['expiresAtBrasilia']}", "", "**Pix copia e cola:**", "```pix", pix, "```"]
+              f"Válido até {v['expiresAtBrasilia']}", "", "**Pix copia e cola:**", f"`{pix}`"]
     linhas += ["", "**Pague de uma conta no seu próprio nome.** Pix enviado da conta de outra pessoa é recusado. "
                "O Pix é processado por um parceiro da Tappix Pay, então o recebedor pode aparecer com nome "
                "diferente do nosso. Confira o valor antes de confirmar."]

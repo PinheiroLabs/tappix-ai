@@ -23,7 +23,7 @@ O lojista encaminha para você o print do produto, ou informa o preço ou uma co
 4. **Criar.** `buy --amount 129.90 --customer "Ana 4821" --description "Tênis X" --approved`. O CPF/CNPJ vai pela entrada padrão, com `--document-stdin`. Se o lojista informar o nome completo do pagador, inclua `--payer-name`.
 5. **Entregar em uma única mensagem.** Envie o `customerMessage` **exatamente como veio**, sozinho, em uma mensagem só, para o lojista encaminhar com um toque.
    - Não escreva nada antes nem depois dele na mesma mensagem e não divida.
-   - Não reescreva o código Pix e mantenha-o no bloco de código, com a marcação `pix` na abertura (ela é o título do bloco, não faz parte do código). Fora do bloco, o WhatsApp apaga os `***` e o banco recusa o código.
+   - Não reescreva o código Pix e mantenha-o entre crases simples, como veio. Sem elas, os `***` somem e o banco recusa o código. Nunca use bloco com três crases: o WhatsApp mostra "JavaScript" e assusta o cliente.
    - Se vier `qrFile`, envie a imagem em seguida. Não use outros sites para gerar QR Code.
    - Só depois, em **outra** mensagem, fale com o lojista: "Pronto! Encaminhe a mensagem acima para [cliente]." Se vier `qrUrl`, inclua aqui o link "Ver QR Code", para quem vai pagar por outro aparelho. Avisos de teste também vão aqui, nunca na mensagem do cliente.
    - Para reenviar uma cobrança aberta, rode `order <orderId>` e use o `customerMessage`.
