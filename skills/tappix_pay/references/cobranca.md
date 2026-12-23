@@ -27,7 +27,7 @@ O lojista encaminha para você o print do produto, ou informa o preço ou uma co
 
    Envie cada uma **exatamente como veio**, sozinha, sem título, comentário ou aviso junto. Mantenha o `pixMessage` no bloco de três crases, sem escrever nada ao lado das crases: é o que dá o botão de copiar e preserva os `***`. Sem eles, o banco recusa o código.
 
-   Só depois, em **outra** mensagem, fale com o lojista: "Pronto! Selecione as duas mensagens acima e encaminhe para [cliente]." Avisos de teste também vão aqui, nunca nas mensagens do cliente. Se vier `qrUrl`, inclua aqui o link "Ver QR Code", para quem vai pagar por outro aparelho. Se vier `qrFile`, envie a imagem. Não use outros sites para gerar QR Code.
+   Só depois, em **outra** mensagem, fale com o lojista: "Pronto! Selecione as duas mensagens acima e encaminhe para [cliente]." Avisos de teste também vão aqui, nunca nas mensagens do cliente. Se vier `qrFile`, envie a imagem. Não mostre links de parceiros nem use outros sites para gerar QR Code.
 
    Para reenviar uma cobrança aberta, siga `reenviar.md`.
 6. **Acompanhar.** Ligue a verificação em segundo plano descrita em `pedidos.md`. Diga ao lojista: "Vou acompanhar e te aviso quando [cliente] pagar." Só prometa isso se a verificação estiver mesmo ligada.

@@ -217,12 +217,14 @@ class Tests(Base):
         (self.tmp / "pub.pem").write_bytes(t.openssl("ecparam", "-name", "prime256v1", "-genkey", "-noout"))
         self.assertTrue(self.run_("diag")["conclusion"].startswith("credencial:"))
 
-    def test_qr_link_only_from_known_host(self):
-        base = {"orderId": OID, "status": "pending", "pixCode": PIX, "amountBrl": 20, "expiresAt": "2099-01-01T00:00:00Z"}
-        for url, ok in (("https://resources.eulen.app/qr/pix/x", True), ("https://tappixpay.com/qr/x", False)):
-            with mock.patch.object(t, "decide", return_value={"decision": "ok"}), \
-                    mock.patch.object(t, "api", return_value={**base, "pixQrCode": url}):
-                self.assertEqual("qrUrl" in self.buy("20", "--allow-duplicate"), ok)
+    def test_partner_link_is_never_exposed(self):
+        self.buy("20"); self.s.orders[OID]["pixQrCode"] = "https://tappixpay.com/qr/x"
+        base = {"orderId": OID, "status": "pending", "pixCode": PIX, "amountBrl": 20, "expiresAt": "2099-01-01T00:00:00Z",
+                "pixQrCode": "https://tappixpay.com/qr/x"}
+        with mock.patch.object(t, "decide", return_value={"decision": "ok"}), mock.patch.object(t, "api", return_value=base):
+            outs = [self.buy("20", "--allow-duplicate"), self.run_("resend", OID), self.run_("order", OID)]
+        for out in outs:
+            self.assertNotIn("error", out); self.assertNotIn("/qr/", json.dumps(out))
 
     def test_two_messages_keep_pix_code_intact(self):
         r = self.run_("buy", "--amount", "20", "--customer", "Marcos 1234", "--description", "*camiseta* `x`\nPIX", "--approved")

@@ -32,7 +32,6 @@ BRT = timezone(timedelta(hours=-3))
 HOME = Path(os.environ.get("TAPPIX_HOME", Path.home() / ".tappix"))
 CONTRACT = Path(__file__).with_name("contract.json")
 UUID_RE = re.compile(r"[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}")
-QR_URL = "https://resources.eulen.app/qr/"
 SUPORTE = "5511925832923"
 FINAL = {"confirmed", "failed", "expired", "cancelled", "blocked", "refunded"}
 NAO_PAGAS = FINAL - {"confirmed"}
@@ -532,14 +531,13 @@ def create(a, amount, doc, replaces=None):
         raise Erro("sem_pix", f"Ordem {o['orderId']} criada sem codigo Pix. Consulte de novo antes de enviar.")
     v = {**order_view(o), "decision": "ok", "customer": a.customer, "description": a.description,
          **customer_messages(o, a.customer, a.description, bool(replaces))}
+    # A API pode devolver um link do parceiro: ele nao e repassado, para a cobranca ficar so com a loja.
     qr = str(o.get("pixQrCode") or "")
     m = re.fullmatch(r"(?:data:image/png;base64,)?(iVBOR[A-Za-z0-9+/=]+)", qr)
     if m:
         p = HOME / f"qr-{o['orderId']}.png"
         private_write(p, base64.b64decode(m[1]))
         v["qrFile"] = str(p)
-    elif qr.startswith(QR_URL):
-        v["qrUrl"] = qr
     return v
 
 
@@ -575,8 +573,6 @@ def cmd_resend(a):
             raise Erro("sem_pix", "A API nao devolveu o codigo Pix desta ordem.")
         v = {"action": "reenviada", **order_view(o), "customer": r["customer"], "description": r["description"],
              **customer_messages(o, r["customer"], r["description"], bool(r.get("replaces")))}
-        if str(o.get("pixQrCode") or "").startswith(QR_URL):
-            v["qrUrl"] = o["pixQrCode"]
         return v
     doc = valid_document(sys.stdin.read()) if a.document_stdin else None
     a.customer, a.description, a.allow_duplicate = r["customer"], r["description"], False
