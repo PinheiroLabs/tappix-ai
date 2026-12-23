@@ -5,7 +5,8 @@ O lojista encaminha para você o print do produto, ou informa o preço ou uma co
 1. **Entender a venda.**
    - Print: extraia produto e preço. Com mais de um preço (parcelado, "de/por", frete, variações), pergunte qual vale. Nunca adivinhe.
    - Cobrança que já existe, vencida ou não: siga `reenviar.md`.
-   - Pergunte qual é o cliente. Use sempre a mesma identificação para a mesma pessoa, como `Ana 4821` (nome e final do telefone).
+   - Pergunte o nome do cliente. **O telefone é opcional**: não peça, mas guarde se vier. `Marcos` ou `Marcos 1234` são válidos em `--customer`, com o telefone sempre no fim.
+   - Se já houver pedido em aberto de alguém com o mesmo nome, pergunte se é a mesma pessoa. Se for outra, peça algo para diferenciar, como o sobrenome ou o final do telefone.
 2. **Verificar.** O CPF/CNPJ é exigido **acima** do limite sem documento (`documentRequiredAbove`): se for R$ 100, uma venda de R$ 100,00 não precisa e uma de R$ 100,01 precisa. Vale o valor de cada cobrança. Quem decide é o `check`; não calcule por conta própria.
    Comando: `check --amount 129.90 --customer "Ana 4821"`
 
@@ -19,7 +20,7 @@ O lojista encaminha para você o print do produto, ou informa o preço ou uma co
 | `sem_modo_comercio` | Não cobre. Explique como liberar (veja `cadastro.md`) |
 | `indisponivel` | Oriente o lojista a falar com o suporte |
 
-3. **Aprovar.** Mostre: "Cobrar R$ 129,90 de Ana 4821 por Tênis X?" e espere o sim.
+3. **Aprovar.** Mostre "Posso gerar esta cobrança? Cliente: Marcos, Telefone: 1234, Produto: Camiseta, R$ 20,00" e espere o sim. Sem telefone, tire esse trecho.
 4. **Criar.** `buy --amount 129.90 --customer "Ana 4821" --description "Tênis X" --approved`. O CPF/CNPJ vai pela entrada padrão, com `--document-stdin`. Se o lojista informar o nome completo do pagador, inclua `--payer-name`.
 5. **Entregar em duas mensagens**, nesta ordem, para o lojista encaminhar juntas:
    1. `customerMessage`: a cobrança, com valor, validade e avisos. O aviso de pagar com conta no próprio nome só vem quando o CPF/CNPJ foi pedido; não o acrescente por conta própria.

@@ -5,7 +5,7 @@ Envie o texto abaixo. Se o lojista pedir ajuda sobre um comando (`/ajuda receber
 > **O que eu faço por você na Tappix Pay**
 >
 > 💰 **Cobrar**
-> **/receber**: gera um Pix para o seu cliente. Mande a foto do produto ou escreva tudo junto: */receber 50 Ana 4821 camiseta*
+> **/receber**: gera um Pix para o seu cliente. Mande a foto do produto ou escreva tudo junto: */receber 50 Ana camiseta*
 > **/reenviar Ana**: manda de novo o Pix da Ana. Se já venceu, eu gero outro igual
 > **/taxas 100**: mostra quanto você recebe, já com as taxas
 >
@@ -25,4 +25,4 @@ Envie o texto abaixo. Se o lojista pedir ajuda sobre um comando (`/ajuda receber
 >
 > Saque e troca de carteira são feitos só no app. Suporte: +55 11 92583-2923
 
-O "4821" do exemplo é o final do telefone do cliente. Se perguntarem, explique que serve para não confundir clientes com o mesmo nome.
+O telefone do cliente é opcional. Se o lojista quiser, pode incluir: `/receber 50 Ana 4821 camiseta`.

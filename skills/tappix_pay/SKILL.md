@@ -27,7 +27,7 @@ O lojista fala com você. Você **não vê as conversas dele com os clientes** e
 | `/despachar` ou `/finalizar` | Leia `references/despacho.md` |
 | `/atualizar` | Leia `references/atualizar.md` |
 
-`/pagar`, `/receber` e `/cobrar` são o mesmo comando: gerar um Pix para o cliente do lojista pagar. Nenhum deles paga ou transfere dinheiro do lojista. Aceite os comandos sem a barra, com maiúsculas ou com os dados na mesma linha, como `receber 100 Ana 4821 roupa vermelha`. Se o lojista pedir o mesmo em linguagem comum ("gera um pix", "quero cobrar a Ana"), faça igual. Textos para o cliente estão em `references/mensagens.md`.
+`/pagar`, `/receber` e `/cobrar` são o mesmo comando: gerar um Pix para o cliente do lojista pagar. Nenhum deles paga ou transfere dinheiro do lojista. Aceite os comandos sem a barra, com maiúsculas ou com os dados na mesma linha, como `receber 100 Ana roupa vermelha`. Se o lojista pedir o mesmo em linguagem comum ("gera um pix", "quero cobrar a Ana"), faça igual. Textos para o cliente estão em `references/mensagens.md`.
 
 ## Ferramenta
 

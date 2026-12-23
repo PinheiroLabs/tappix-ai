@@ -312,6 +312,46 @@ def order_view(o):
     return v
 
 
+def split_customer(customer):
+    """'Marcos 1234' -> ('Marcos', '1234'). O telefone e opcional."""
+    m = re.fullmatch(r"(.*?\S)\s+(\+?[\d ()-]*\d{4})", customer.strip())
+    return (m[1], m[2].strip()) if m else (customer.strip(), None)
+
+
+def money(v):
+    return "R$ " + f"{dec(v):,.2f}".replace(",", "x").replace(".", ",").replace("x", ".")
+
+
+def order_line(r):
+    """Linha padrao do pedido para o lojista."""
+    dia = lambda s: parse_dt(s).astimezone(BRT).strftime("%d/%m às %H:%M")
+    nome, fone = split_customer(r["customer"])
+    prod = r["description"].strip()
+    partes = ["Cliente: " + ("não informado" if nome == "Sem nome" else nome)]
+    if fone:
+        partes.append("Telefone: " + fone)
+    partes.append("Produto: " + ("não informado" if prod == "Sem descrição" else prod[:1].upper() + prod[1:]))
+    partes.append(money(r["amountBrl"]))
+    if r.get("orderId"):
+        partes.append(f"pedido {r['orderId'][:8]}-{r['orderId'][-6:].upper()}")
+    st = r["status"]
+    if st in ABERTAS:
+        if r.get("expiresAt"):
+            venceu = parse_dt(r["expiresAt"]) < datetime.now(timezone.utc)
+            partes.append(("venceu " if venceu else "vence ") + dia(r["expiresAt"]))
+        fim = "" if st == "pending" else " — pagamento em processamento, ainda não confirmado"
+        return ", ".join(partes) + fim
+    if st == "confirmed":
+        partes.append("pago " + dia(r["paidAt"]) if r.get("paidAt") else "pago")
+        if r.get("finishedAt"):
+            envio = " ".join(x for x in (r.get("carrier"), r.get("tracking")) if x)
+            partes.append("finalizado " + dia(r["finishedAt"]) + (f", {envio}" if envio else ""))
+        return ", ".join(partes)
+    fim = {"expired": "venceu sem pagamento", "cancelled": "cancelado", "refunded": "devolvido",
+           "blocked": "bloqueado", "failed": "falhou", "unknown": "sem confirmação da Tappix"}
+    return ", ".join(partes + [fim.get(st, "situação desconhecida")])
+
+
 def pix_crc(text):
     """CRC16 do padrao Pix (BR Code), calculado sobre tudo antes dos 4 ultimos caracteres."""
     c = 0xFFFF
@@ -332,11 +372,10 @@ def customer_messages(o, customer, description, with_document, new_code=False):
         raise Erro("pix_invalido", f"A ordem {o.get('orderId')} veio com codigo Pix invalido. Nao envie ao cliente.")
     v = order_view(o)
     limpo = lambda s: re.sub(r"\s+", " ", re.sub(r"[*_~`<>\[\]]", "", s)).strip()
-    nome = "" if customer == "Sem nome" else re.sub(r"\s*\d+$", "", limpo(customer))
+    nome = "" if customer == "Sem nome" else split_customer(limpo(customer))[0]
     produto = "Compra" if description == "Sem descrição" else limpo(description)
-    valor = f"{dec(v['amountBrl']):,.2f}".replace(",", "x").replace(".", ",").replace("x", ".")
     linhas = [f"Oi, {nome}! Segue o Pix da sua compra:" if nome else "Oi! Segue o Pix da sua compra:", "",
-              f"**{produto}**: R$ {valor}", f"Pedido {v['idShort']}-{v['ref']}",
+              f"**{produto}**: {money(v['amountBrl'])}", f"Pedido {v['idShort']}-{v['ref']}",
               f"Válido até {v['expiresAtBrasilia']}", "", "👇 **O código Pix está na próxima mensagem.** Toque no ícone de copiar, no canto do quadro, "
               "e cole no app do seu banco, em Pix copia e cola."]
     if new_code:
@@ -641,6 +680,7 @@ def refresh(days):
 
 def row_view(r):
     v = {k: r.get(k) for k in ("orderId", "customer", "description", "amountBrl", "status")}
+    v["line"] = order_line(r)
     if r.get("orderId"):
         v.update(idShort=r["orderId"][:8], ref=r["orderId"][-6:].upper())
     v["createdAtBrasilia"] = brt(r["createdAt"])

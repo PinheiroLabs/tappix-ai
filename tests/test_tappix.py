@@ -331,6 +331,17 @@ class Pure(unittest.TestCase):
             with mock.patch.object(t, "CONTRACT", f), self.assertRaises(t.Erro) as e: t.contract()
         self.assertEqual(e.exception.code, "contrato_pendente")
 
+    def test_order_line(self):
+        base = {"customer": "Marcos 1234", "description": "camiseta", "amountBrl": "1020", "orderId": "01a2a371-11f5-7290-9c06-55874e89cdc5",
+                "status": "processing", "expiresAt": "2099-12-24T15:07:04Z"}
+        self.assertEqual(t.order_line(base), "Cliente: Marcos, Telefone: 1234, Produto: Camiseta, R$ 1.020,00, pedido 01a2a371-89CDC5, "
+                         "vence 24/12 às 12:07 — pagamento em processamento, ainda não confirmado")
+        self.assertTrue(t.order_line({**base, "customer": "Marcos"}).startswith("Cliente: Marcos, Produto: Camiseta, R$"))
+        self.assertTrue(t.order_line({**base, "status": "confirmed", "paidAt": "2026-12-23T16:10:00Z"}).endswith("pago 23/12 às 13:10"))
+        self.assertIn("Cliente: não informado", t.order_line({**base, "customer": "Sem nome"}))
+        for c, e in (("Ana Lima (11) 99999-8888", ("Ana Lima", "(11) 99999-8888")), ("Loja 24", ("Loja 24", None)), ("1234", ("1234", None))):
+            self.assertEqual(t.split_customer(c), e)
+
     def test_no_sell_or_withdraw(self):
         src = Path(t.__file__).read_text()
         self.assertNotIn("/orders/sell", src); self.assertEqual(sorted(re.findall(r'api\("POST", "([^"]+)', src)), ["/orders/buy", "/orders/buy/quote"])
