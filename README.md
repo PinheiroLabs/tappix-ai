@@ -4,6 +4,12 @@ Skill para agentes de IA cobrarem por Pix com a [Tappix Pay](https://tappixpay.c
 
 > **Situação: v0.1.0, em piloto.** O padrão é o ambiente de testes (sandbox).
 
+## Confira se este é o link oficial
+
+> **Instale somente de `https://github.com/PinheiroLabs/tappix-ai`.** Cópias em outros endereços não são da Tappix e podem trocar o destino das suas informações.
+
+A Tappix **nunca** pede sua senha, frase de recuperação, chave privada ou código de verificação do login. O único WhatsApp de suporte é +55 11 92583-2923. Viu uma cópia suspeita? Veja `TRADEMARK.md`.
+
 ## Antes de começar: use o Muse certo
 
 > **O "Assistente para empresas" do WhatsApp Business não é o Muse e não funciona com esta skill.** Se você perguntar, ele pode responder que é o Muse, porque usa um modelo chamado Muse Spark. O nome é parecido, mas o produto é outro.
@@ -49,4 +55,4 @@ Sem dependências externas: só Python 3.9+ e `openssl`. O CI recusa imports for
 
 ## Licença
 
-Apache 2.0. A licença não dá direito de uso das marcas Tappix. Projeto sem vínculo com a Meta; Muse e WhatsApp são marcas da Meta.
+Apache 2.0. A licença não dá direito de uso das marcas Tappix: veja `TRADEMARK.md`. Projeto sem vínculo com a Meta; Muse e WhatsApp são marcas da Meta.
