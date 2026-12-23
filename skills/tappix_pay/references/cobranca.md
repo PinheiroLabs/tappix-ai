@@ -4,7 +4,7 @@ O lojista encaminha para você o print do produto, ou informa o preço ou uma co
 
 1. **Entender a venda.**
    - Print: extraia produto e preço. Com mais de um preço (parcelado, "de/por", frete, variações), pergunte qual vale. Nunca adivinhe.
-   - Cobrança vencida: consulte a ordem. Se estiver `expired`, crie uma nova com o mesmo valor, seguindo os passos abaixo. Se estiver `confirmed`, avise que já foi paga.
+   - Cobrança que já existe, vencida ou não: siga `reenviar.md`.
    - Pergunte qual é o cliente. Use sempre a mesma identificação para a mesma pessoa, como `Ana 4821` (nome e final do telefone).
 2. **Verificar.** O CPF/CNPJ é exigido **acima** do limite sem documento (`documentRequiredAbove`): se for R$ 100, uma venda de R$ 100,00 não precisa e uma de R$ 100,01 precisa. As vendas do mesmo cliente no mesmo dia são somadas. Quem decide é o `check`; não calcule por conta própria.
    Comando: `check --amount 129.90 --customer "Ana 4821"`
@@ -26,7 +26,7 @@ O lojista encaminha para você o print do produto, ou informa o preço ou uma co
    - Não reescreva o código Pix e mantenha-o entre crases simples, como veio. Sem elas, os `***` somem e o banco recusa o código. Nunca use bloco com três crases: o WhatsApp mostra "JavaScript" e assusta o cliente.
    - Se vier `qrFile`, envie a imagem em seguida. Não use outros sites para gerar QR Code.
    - Só depois, em **outra** mensagem, fale com o lojista: "Pronto! Encaminhe a mensagem acima para [cliente]." Se vier `qrUrl`, inclua aqui o link "Ver QR Code", para quem vai pagar por outro aparelho. Avisos de teste também vão aqui, nunca na mensagem do cliente.
-   - Para reenviar uma cobrança aberta, rode `order <orderId>` e use o `customerMessage`.
+   - Para reenviar uma cobrança aberta, siga `reenviar.md`.
 6. **Acompanhar.** Ligue a verificação em segundo plano descrita em `pedidos.md`. Diga ao lojista: "Vou acompanhar e te aviso quando [cliente] pagar." Só prometa isso se a verificação estiver mesmo ligada.
 
 Se o cliente disser que pagou e a ordem não estiver `confirmed`, diga ao lojista para esperar e, depois do vencimento, falar com o suporte. Não libere a mercadoria.

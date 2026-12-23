@@ -47,8 +47,10 @@ class API(BaseHTTPRequestHandler):
         if path == "/orders":
             return self.reply({"data": list(S.orders.values()), "pagination": {"limit": 100, "offset": 0, "total": len(S.orders)}})
         if path == "/orders/" + OID:
-            return self.reply({"orderId": OID, "status": S.orders.get(OID, {}).get("status", "confirmed"), "type": "buy", "amountBrl": 300.0,
-                               "expiresAt": "2026-12-10T18:09:11Z"})
+            return self.reply({"orderId": OID, "status": S.orders.get(OID, {}).get("status", "confirmed"), "pixCode": None, "type": "buy", "amountBrl": 300.0,
+                               "expiresAt": S.orders.get(OID, {}).get("expiresAt", "2026-12-10T18:09:11Z")})
+        if path[8:] in S.orders:
+            return self.reply({**S.orders[path[8:]], "orderId": path[8:]})
         self.reply({}, 404)
     do_GET = do_POST = handle_any
 
@@ -232,6 +234,51 @@ class Tests(Base):
         self.assertEqual(t.pix_crc(real), "44A8")
         with self.assertRaises(t.Erro):
             t.customer_message({"orderId": OID, "pixCode": PIX.replace("***", "*")}, "Ana", "x")
+
+    def expire_in(self, oid, minutes):
+        self.s.orders[oid]["expiresAt"] = (datetime.now(timezone.utc) + timedelta(minutes=minutes)).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+    def test_resend_keeps_order_with_time_left(self):
+        first = self.buy("20"); self.expire_in(OID, 6)
+        r = self.run_("resend", OID)
+        self.assertEqual((r["action"], r["orderId"], len(self.s.posts)), ("reenviada", OID, 1))
+        self.assertIn(PIX, r["customerMessage"]); self.assertNotIn("substitui", r["customerMessage"])
+
+    def test_resend_creates_new_order_near_or_after_expiry(self):
+        for minutes, status in ((4, "pending"), (-1, "pending"), (-1, "expired")):
+            with self.subTest(minutes=minutes, status=status):
+                self.s.posts.clear(); self.s.orders.clear(); (t.HOME / "vendas.json").unlink(missing_ok=True)
+                self.buy("60"); self.expire_in(OID, minutes); self.s.orders[OID]["status"] = status
+                r = self.run_("resend", OID)  # 60 + 60 nao pode pedir documento: e a mesma venda
+                self.assertEqual((r["action"], r["replaces"], len(self.s.posts)), ("nova_cobranca", OID, 2))
+                self.assertIn("substitui o anterior", r["customerMessage"])
+                again = self.run_("resend", OID)  # pedir de novo usa a nova, sem criar a terceira
+                self.assertEqual((again["action"], again["orderId"], len(self.s.posts)), ("reenviada", r["orderId"], 2))
+                self.assertEqual(self.count(), {"pendente": 1})
+
+    def test_resend_never_recharges_paid_or_processing(self):
+        self.buy("20"); self.expire_in(OID, -1)
+        for st, action in (("confirmed", "ja_paga"), ("processing", "em_processamento"), ("blocked", "problema")):
+            self.s.orders[OID]["status"] = st
+            self.assertEqual(self.run_("resend", OID)["action"], action)
+        self.assertEqual(len(self.s.posts), 1)
+
+    def test_resend_large_sale_asks_document_again(self):
+        self.buy("300", "--document-stdin", stdin="529.982.247-25"); self.expire_in(OID, -1)
+        self.assertEqual(self.run_("resend", OID)["decision"], "precisa_documento")
+        self.assertEqual(self.run_("resend", OID, "--document-stdin", stdin="529.982.247-25")["action"], "nova_cobranca")
+
+    def test_resend_uncertain_is_not_repeated(self):
+        self.buy("20"); self.expire_in(OID, -1); self.s.fail = True
+        self.assertEqual(self.run_("resend", OID)["error"], "ordem_incerta")
+        self.assertEqual(self.run_("resend", OID)["error"], "ordem_incerta"); self.assertEqual(len(self.s.posts), 2)
+
+    def test_double_payment_is_flagged(self):
+        self.buy("20"); self.expire_in(OID, 4); new = self.run_("resend", OID)["orderId"]
+        self.s.orders[OID]["status"] = "confirmed"
+        self.assertEqual(self.run_("sync")["paid"][0]["stillPayable"], new)
+        self.s.orders[new]["status"] = "confirmed"
+        self.assertEqual(self.run_("sync")["paid"][0]["doublePaidWith"], OID)
 
     def test_short_id_refused(self):
         self.assertEqual(self.run_("order", "01a26112")["error"], "id_invalido")

@@ -37,6 +37,7 @@ SUPORTE = "5511925832923"
 FINAL = {"confirmed", "failed", "expired", "cancelled", "blocked", "refunded"}
 NAO_PAGAS = FINAL - {"confirmed"}
 ABERTAS = {"pending", "pending_pix2fa", "processing"}
+MARGEM_REENVIO = timedelta(minutes=5)
 
 
 class Erro(Exception):
@@ -272,16 +273,18 @@ def partner(st):
     return fees[0] if len(fees) == 1 else {}
 
 
-def no_doc_today(customer):
-    """Total cobrado hoje deste cliente sem documento (pago ou ainda em aberto)."""
+def no_doc_today(customer, ignore=None):
+    """Total cobrado hoje deste cliente sem documento (pago ou ainda em aberto), sem contar ordem substituida."""
     hoje = datetime.now(BRT).date()
+    fora = {r["replaces"] for r in ledger() if r.get("replaces")} | {ignore}
     return sum((dec(r["amountBrl"]) for r in ledger()
                 if r["customer"].casefold() == customer.casefold() and not r["withDocument"]
                 and r.get("status") not in NAO_PAGAS
+                and (r["orderId"] not in fora or r["status"] == "confirmed")
                 and parse_dt(r["createdAt"]).astimezone(BRT).date() == hoje), Decimal(0))
 
 
-def decide(amount, customer, has_doc):
+def decide(amount, customer, has_doc, ignore=None):
     minimo = contract().get("buy_minimum")
     if minimo and amount < dec(minimo):
         return {"decision": "abaixo_do_minimo", "minimum": dec(minimo), "action": "Informar o valor minimo."}
@@ -304,7 +307,7 @@ def decide(amount, customer, has_doc):
         return {**out, "decision": "acima_do_maximo", "action": "Valor acima do maximo por pagador."}
     # Sem o limite na resposta, exige documento (falha para o lado seguro).
     kyc = dec(p.get("kycLimitNoKyc") or 0)
-    if not has_doc and amount + no_doc_today(customer) > kyc:
+    if not has_doc and amount + no_doc_today(customer, ignore) > kyc:
         return {**out, "decision": "precisa_documento",
                 "action": "Pedir CPF/CNPJ do pagador. Nao dividir a venda para evitar."}
     return {**out, "decision": "ok"}
@@ -331,7 +334,7 @@ def pix_crc(text):
     return f"{c:04X}"
 
 
-def customer_message(o, customer, description):
+def customer_message(o, customer, description, new_code=False):
     """Mensagem unica para encaminhar. O codigo vai entre crases simples: sem elas os asteriscos somem,
     e com crases triplas o WhatsApp mostra "JavaScript" ou mistura o rotulo ao codigo."""
     pix = o["pixCode"]
@@ -339,11 +342,14 @@ def customer_message(o, customer, description):
         raise Erro("pix_invalido", f"A ordem {o.get('orderId')} veio com codigo Pix invalido. Nao envie ao cliente.")
     v = order_view(o)
     limpo = lambda s: re.sub(r"\s+", " ", re.sub(r"[*_~`<>\[\]]", "", s)).strip()
-    nome = re.sub(r"\s*\d+$", "", limpo(customer))
+    nome = "" if customer == "Sem nome" else re.sub(r"\s*\d+$", "", limpo(customer))
+    produto = "Compra" if description == "Sem descrição" else limpo(description)
     valor = f"{dec(v['amountBrl']):,.2f}".replace(",", "x").replace(".", ",").replace("x", ".")
     linhas = [f"Oi, {nome}! Segue o Pix da sua compra:" if nome else "Oi! Segue o Pix da sua compra:", "",
-              f"**{limpo(description)}**: R$ {valor}", f"Pedido {v['idShort']}-{v['ref']}",
+              f"**{produto}**: R$ {valor}", f"Pedido {v['idShort']}-{v['ref']}",
               f"Válido até {v['expiresAtBrasilia']}", "", "**Pix copia e cola:**", f"`{pix}`"]
+    if new_code:
+        linhas[1:1] = ["", "Este código substitui o anterior. Se você já pagou, não pague de novo."]
     linhas += ["", "**Pague de uma conta no seu próprio nome.** Pix enviado da conta de outra pessoa é recusado. "
                "O Pix é processado por um parceiro da Tappix Pay, então o recebedor pode aparecer com nome "
                "diferente do nosso. Confira o valor antes de confirmar."]
@@ -473,17 +479,21 @@ def cmd_buy(a):
     doc = valid_document(sys.stdin.read()) if a.document_stdin else None
     if not a.approved:
         raise Erro("falta_aprovacao", "Mostre valor, produto e cliente ao lojista e so use --approved apos o sim.")
+    return create(a, amount, doc)
+
+
+def create(a, amount, doc, replaces=None):
     now = datetime.now(timezone.utc)
     for r in ledger():
         igual = (r["customer"].casefold() == a.customer.casefold() and dec(r["amountBrl"]) == amount)
-        if not igual or a.allow_duplicate:
+        if not igual or a.allow_duplicate or (replaces and r["orderId"] == replaces):
             continue
         if r["status"] == "unknown":
             raise Erro("ordem_incerta", "Uma tentativa igual ficou sem resposta. Rode orders para "
                                         "localizar a ordem antes de repetir com --allow-duplicate.")
         if r["status"] == "pending" and parse_dt(r["expiresAt"]) > now:
             raise Erro("ordem_duplicada", f"Ja existe cobranca aberta igual: {r['orderId']}")
-    d = decide(amount, a.customer, bool(doc))
+    d = decide(amount, a.customer, bool(doc), replaces)
     if d["decision"] != "ok":
         return d
     c = contract()
@@ -495,7 +505,7 @@ def cmd_buy(a):
     # Grava antes do POST: se a rede cair, a tentativa nao se perde nem e repetida.
     row = {"localId": str(uuid.uuid4()), "orderId": None, "status": "unknown", "customer": a.customer,
            "description": a.description, "amountBrl": str(amount), "withDocument": bool(doc),
-           "createdAt": now.strftime("%Y-%m-%dT%H:%M:%SZ"), "expiresAt": None}
+           "createdAt": now.strftime("%Y-%m-%dT%H:%M:%SZ"), "expiresAt": None, "replaces": replaces}
     with editing() as rows:
         rows.append(row)
     try:
@@ -511,7 +521,8 @@ def cmd_buy(a):
     with editing() as rows:
         for r in rows:
             if r["localId"] == row["localId"]:
-                r.update(orderId=o["orderId"], status=o.get("status") or "pending", expiresAt=o["expiresAt"])
+                r.update(orderId=o["orderId"], status=o.get("status") or "pending", expiresAt=o["expiresAt"],
+                         pixCode=o.get("pixCode"))
     if o.get("amountBrl") is not None and dec(o["amountBrl"]) != amount:
         raise Erro("valor_divergente", f"A ordem {o['orderId']} voltou com valor diferente. Nao envie ao cliente.")
     if not o.get("pixCode"):
@@ -519,7 +530,7 @@ def cmd_buy(a):
     if not o.get("pixCode"):
         raise Erro("sem_pix", f"Ordem {o['orderId']} criada sem codigo Pix. Consulte de novo antes de enviar.")
     v = {**order_view(o), "decision": "ok", "customer": a.customer, "description": a.description,
-         "customerMessage": customer_message(o, a.customer, a.description)}
+         "customerMessage": customer_message(o, a.customer, a.description, bool(replaces))}
     qr = str(o.get("pixQrCode") or "")
     m = re.fullmatch(r"(?:data:image/png;base64,)?(iVBOR[A-Za-z0-9+/=]+)", qr)
     if m:
@@ -529,6 +540,48 @@ def cmd_buy(a):
     elif qr.startswith(QR_URL):
         v["qrUrl"] = qr
     return v
+
+
+def cmd_resend(a):
+    """/reenviar: devolve a mesma cobranca se ainda da tempo de pagar; senao cria outra igual."""
+    if not UUID_RE.fullmatch(a.id):
+        raise Erro("id_invalido", "Use o orderId completo; o idShort pode se repetir.")
+    rows = ledger()
+    r = next((r for r in rows if r["orderId"] == a.id), None)
+    if not r:
+        raise Erro("nao_encontrado", "Pedido fora do registro. Rode orders primeiro.")
+    while True:  # se ja foi substituida, usa sempre a mais nova
+        nova = next((x for x in rows if x.get("replaces") == r["orderId"]), None)
+        if not nova:
+            break
+        if not nova["orderId"]:
+            raise Erro("ordem_incerta", "A nova cobranca ficou sem resposta. Rode orders antes de repetir.")
+        # A antiga pode ter sido paga no ultimo minuto.
+        if get_order(r["orderId"]).get("status") == "confirmed":
+            break
+        r = nova
+    o = get_order(r["orderId"])
+    st = o.get("status")
+    if st == "confirmed":
+        return {"action": "ja_paga", **order_view({**o, "pixCode": None})}
+    if st in ("processing", "pending_pix2fa"):
+        return {"action": "em_processamento", **order_view({**o, "pixCode": None})}
+    if st in ("failed", "blocked", "refunded"):
+        return {"action": "problema", **order_view({**o, "pixCode": None})}
+    if st == "pending" and parse_dt(o["expiresAt"]) - datetime.now(timezone.utc) > MARGEM_REENVIO:
+        o = {**o, "orderId": r["orderId"], "pixCode": o.get("pixCode") or r.get("pixCode")}
+        if not o["pixCode"]:
+            raise Erro("sem_pix", "A API nao devolveu o codigo Pix desta ordem.")
+        v = {"action": "reenviada", **order_view(o), "customer": r["customer"], "description": r["description"],
+             "customerMessage": customer_message(o, r["customer"], r["description"], bool(r.get("replaces")))}
+        if str(o.get("pixQrCode") or "").startswith(QR_URL):
+            v["qrUrl"] = o["pixQrCode"]
+        return v
+    doc = valid_document(sys.stdin.read()) if a.document_stdin else None
+    a.customer, a.description, a.allow_duplicate = r["customer"], r["description"], False
+    v = create(a, dec(r["amountBrl"]).quantize(Decimal("0.01")), doc, r["orderId"])
+    return {"action": "nova_cobranca", "replaces": r["orderId"], **v} if v["decision"] == "ok" else \
+        {"action": "nao_gerada", **v}
 
 
 def cmd_order(a):
@@ -609,22 +662,40 @@ def row_view(r):
     return v
 
 
+def with_links(r, rows):
+    """Avisa quando a ordem paga tem uma irma (substituida ou substituta) aberta ou tambem paga."""
+    v = row_view(r)
+    irmas = [x for x in rows if x is not r and x["orderId"] and
+             (x["orderId"] == r.get("replaces") or x.get("replaces") == r["orderId"])]
+    if r["status"] == "confirmed":
+        for x in irmas:
+            if x["status"] == "confirmed":
+                v["doublePaidWith"] = x["orderId"]
+            elif x["status"] in ABERTAS:
+                v["stillPayable"] = x["orderId"]
+    return v
+
+
 def cmd_orders(a):
     """/pedidos: pendente, pago (falta despachar) e finalizado; vencidas e problemas a parte."""
     if not 1 <= a.days <= 90:
         raise Erro("periodo", "Use de 1 a 90 dias.")
     corte = datetime.now(timezone.utc) - timedelta(days=a.days)
     g = {"pendente": [], "pago": [], "finalizado": [], "vencido": [], "problema": []}
-    for r in sorted(refresh(a.days), key=lambda r: parse_dt(r["createdAt"])):
+    rows = refresh(a.days)
+    trocadas = {r["replaces"] for r in rows if r.get("replaces") and r["status"] != "unknown"}
+    for r in sorted(rows, key=lambda r: parse_dt(r["createdAt"])):
         st = r["status"]
         k = ("pendente" if st in ABERTAS else "vencido" if st in ("expired", "cancelled")
              else "problema" if st != "confirmed" else "finalizado" if r.get("finishedAt") else "pago")
         # Pendentes, pagos sem despacho e problemas aparecem sempre; o resto respeita o periodo.
+        if k in ("pendente", "vencido") and r["orderId"] in trocadas:
+            continue
         if k in ("finalizado", "vencido") and parse_dt(r["createdAt"]) < corte:
             continue
         g[k].append(r)
     return {k: {"count": len(v), "totalBrl": sum((dec(r["amountBrl"]) for r in v), Decimal(0)),
-                "orders": [row_view(r) for r in v]} for k, v in g.items()}
+                "orders": [with_links(r, rows) for r in v]} for k, v in g.items()}
 
 
 def cmd_sync(a):
@@ -635,11 +706,14 @@ def cmd_sync(a):
     refresh(1)
     out = {"paid": [], "expired": [], "problems": []}
     with editing() as rows:
+        trocadas = {r["replaces"] for r in rows if r.get("replaces") and r["status"] != "unknown"}
         for r in rows:
             if r["status"] in FINAL and not r.get("notified"):
                 r["notified"] = True
+                if r["status"] in ("expired", "cancelled") and r["orderId"] in trocadas:
+                    continue  # ja foi trocada por outra: nao ha o que avisar
                 out["paid" if r["status"] == "confirmed" else
-                    "expired" if r["status"] in ("expired", "cancelled") else "problems"].append(row_view(r))
+                    "expired" if r["status"] in ("expired", "cancelled") else "problems"].append(with_links(r, rows))
         abertas = [r for r in rows if r["status"] in ABERTAS]
         out["openCount"] = len(abertas)
         # Ordem recente costuma ser paga logo; ordem de 24 h nao precisa de consulta a cada minuto.
@@ -743,6 +817,7 @@ def main(argv=None):
     add("order", cmd_order, ("id", {}))
     add("wait", cmd_wait, ("id", {}), ("--max-seconds", {"type": int, "default": 100}),
         ("--interval", {"type": int, "default": 10}))
+    add("resend", cmd_resend, ("id", {}), ("--document-stdin", flag), ("--payer-name", {}))
     add("orders", cmd_orders, ("--days", {"type": int, "default": 7}))
     add("sync", cmd_sync)
     add("finish", cmd_finish, ("id", {}), ("--carrier", {}), ("--tracking", {}), ("--undo", flag))

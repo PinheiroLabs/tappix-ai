@@ -29,7 +29,9 @@ Rode `orders` (últimos 7 dias; use `--days N` se o lojista pedir outro período
 Aceite filtros: `/pedidos pendentes`, `/pedidos pagos`, `/pedidos finalizados` ou `/pedidos Ana`. O comando é o mesmo; mostre só a parte pedida.
 
 - `overdue: true`: diga "venceu, aguardando confirmação".
-- `vencido`: mostre só a quantidade e ofereça gerar outra cobrança.
+- `vencido`: mostre só a quantidade e ofereça o `/reenviar`.
+- `stillPayable`: o cliente pagou um código, mas o outro da mesma venda ainda está aberto. Diga ao lojista: "[cliente] já pagou. Avise para não pagar o outro código."
+- `doublePaidWith`: os dois códigos da mesma venda foram pagos. Avise com destaque que o cliente pagou em dobro e que o lojista precisa combinar a devolução.
 - `problema`: mostre sempre, no topo, e oriente a falar com o suporte. Não libere a mercadoria.
 - "Sem nome" é uma cobrança da conta que não está no registro local. Pergunte de quem é, se importar.
 
@@ -40,7 +42,7 @@ Use **uma só** tarefa agendada para todas as cobranças, não uma por cliente.
 1. Ao criar uma cobrança, se a tarefa não existir, crie: rodar `sync` a cada 1 minuto ou no menor intervalo que você permitir.
 2. A cada rodada, avise o lojista só do que voltou. Se nada voltou, fique em silêncio.
    - `paid`: "✅ Ana 4821 pagou R$ 100,00 (roupa vermelha). Quando enviar, escreva **/despachar Ana**."
-   - `expired`: "⏰ O Pix de Mateus 1234 venceu sem pagamento. Quer que eu gere outro?"
+   - `expired`: "⏰ O Pix de Mateus 1234 venceu sem pagamento. Para mandar outro, escreva **/reenviar Mateus**."
    - `problems`: avise que houve um problema e oriente a falar com o suporte.
 3. Junte vários avisos da mesma rodada em uma mensagem.
 4. Siga o `nextCheckMinutes`: 1 minuto enquanto a cobrança é recente, 10 depois da primeira meia hora. Se não der para mudar o intervalo, use 10.

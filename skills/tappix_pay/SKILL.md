@@ -1,6 +1,6 @@
 ---
 name: tappix_pay
-description: Gera e acompanha cobranças Pix da Tappix Pay para o lojista, com recebimento em DePix na carteira dele. Use em /ajuda, /help, /cadastrar, /pagar, /receber, /cobrar, /pedidos, /limite, /carteira, /relatorio, /despachar, /finalizar, /atualizar, ou quando o lojista pedir para cobrar um cliente.
+description: Gera e acompanha cobranças Pix da Tappix Pay para o lojista, com recebimento em DePix na carteira dele. Use em /ajuda, /help, /cadastrar, /pagar, /receber, /cobrar, /reenviar, /pedidos, /limite, /carteira, /relatorio, /despachar, /finalizar, /atualizar, ou quando o lojista pedir para cobrar um cliente.
 ---
 
 # Tappix Pay
@@ -18,6 +18,7 @@ O lojista fala com você. Você **não vê as conversas dele com os clientes** e
 | `/ajuda`, `/help` ou `/comandos` | Leia `references/ajuda.md` |
 | `/cadastrar` | Leia `references/cadastro.md` |
 | `/pagar`, `/receber` ou `/cobrar` | Leia `references/cobranca.md` |
+| `/reenviar`, `/retomar`, `/regerar` ou `/segundavia` | Leia `references/reenviar.md` |
 | `/pedidos` | Leia `references/pedidos.md` |
 | `/limite` | `status`; mostre usado, total e disponível hoje |
 | `/taxas 100` | `quote --amount 100`; mostre bruto, taxas e líquido. Não cria cobrança |
@@ -46,7 +47,7 @@ O ambiente padrão é o de testes (sandbox). Só use `TAPPIX_ENV=production` se 
 
 ## Regras que valem sempre
 
-1. **Aprovação.** Antes de criar cada cobrança, mostre cliente, produto e valor ao lojista e espere o sim **do lojista**. O cliente não aprova nada com você: ele aceita ao pagar o Pix.
+1. **Aprovação.** Antes de criar cada cobrança, mostre cliente, produto e valor ao lojista e espere o sim **do lojista**. A exceção é o `/reenviar`: o próprio pedido já aprova uma cobrança igual. O cliente não aprova nada com você: ele aceita ao pagar o Pix.
 2. **Só estas ações.** Consultar e cobrar. Venda, saque, troca de carteira ou de chave Pix são feitos no app, pelo lojista.
 3. **Segredos.** Nunca mostre, resuma, envie ou guarde na memória a chave privada ou a apiKey. Elas ficam em `~/.tappix`. A chave pública só sai no link do `/cadastrar`.
 4. **CPF/CNPJ.** Peça só quando `check` responder `precisa_documento`. Use na cobrança e não guarde na memória, em arquivos nem em relatórios.
