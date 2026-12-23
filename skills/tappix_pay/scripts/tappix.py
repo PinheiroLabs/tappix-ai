@@ -32,6 +32,7 @@ BRT = timezone(timedelta(hours=-3))
 HOME = Path(os.environ.get("TAPPIX_HOME", Path.home() / ".tappix"))
 CONTRACT = Path(__file__).with_name("contract.json")
 UUID_RE = re.compile(r"[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}")
+QR_URL = "https://resources.eulen.app/qr/"
 SUPORTE = "5511925832923"
 FINAL = {"confirmed", "failed", "expired", "cancelled", "blocked", "refunded"}
 NAO_PAGAS = FINAL - {"confirmed"}
@@ -39,9 +40,9 @@ ABERTAS = {"pending", "pending_pix2fa", "processing"}
 
 
 class Erro(Exception):
-    def __init__(self, code, msg):
+    def __init__(self, code, msg, detail=None):
         super().__init__(msg)
-        self.code = code
+        self.code, self.detail = code, detail
 
 
 # ---------- utilidades ----------
@@ -235,6 +236,19 @@ def build_request(method, path, query=None, body=None, c=None):
     return urllib.request.Request(url, data=raw or None, headers=headers, method=method)
 
 
+def api_detail(e, sent):
+    """Motivo dado pela API, curto e sem a apiKey nem CPF/CNPJ."""
+    try:
+        d = json.loads(e.read(2000))
+        text = str(d.get("message") or d.get("detail") or d.get("error") or "")
+    except (OSError, ValueError, AttributeError):
+        return None
+    for secret in sent:
+        if secret:
+            text = text.replace(secret, "[oculto]")
+    return re.sub(r"\d[\d./-]{9,}\d", "[oculto]", text)[:200] or None
+
+
 def api(method, path, query=None, body=None):
     req = build_request(method, path, query, body)
     try:
@@ -244,7 +258,8 @@ def api(method, path, query=None, body=None):
         nomes = {401: "credencial_recusada", 403: "sem_permissao", 404: "nao_encontrado",
                  429: "muitas_requisicoes"}
         padrao = "erro_api" if e.code >= 500 or e.code == 408 else "requisicao_recusada"
-        raise Erro(nomes.get(e.code, padrao), f"A API respondeu HTTP {e.code}.")
+        raise Erro(nomes.get(e.code, padrao), f"A API respondeu HTTP {e.code}.",
+                   api_detail(e, [(HOME / "api_key").read_text().strip()]))
     except (OSError, ValueError):
         raise Erro("sem_resposta", "Sem resposta valida da API.")
 
@@ -382,7 +397,7 @@ def cmd_diag(a):
     key = kf.read_text().strip() if kf.exists() else ""
     out = {"fingerprint": cmd_pubkey(argparse.Namespace(user=None))["fingerprint"],
            "apiKeyLength": len(key), "apiKeySha256": hashlib.sha256(key.encode()).hexdigest()[:12], "tests": []}
-    for enc, ts in (("der-base64", "iso"), ("raw-base64", "iso"), ("der-base64", "iso_ms"), ("raw-base64", "iso_ms")):
+    for enc, ts in (("der-base64", "iso"), ("der-base64", "unix"), ("der-base64", "iso_ms"), ("der-base64", "unix_ms")):
         req = build_request("GET", "/config/app-features", c={**c, "signature_encoding": enc, "timestamp_format": ts})
         try:
             try:
@@ -401,6 +416,10 @@ def cmd_diag(a):
                 pass
         out["tests"].append({"signature": enc, "timestamp": ts, "http": code,
                              "reply": (text.replace(key, "[apiKey]") if key else text)[:300]})
+    certos = [t["timestamp"] for t in out["tests"] if t["http"] == 200]
+    out["conclusion"] = ("credencial_ok" if c["timestamp_format"] in certos else
+                         "formato_de_horario: a API aceita " + ", ".join(certos) if certos else
+                         "credencial: conferir se a apiKey esta ativa e ligada a chave publica deste fingerprint")
     return out
 
 
@@ -477,6 +496,8 @@ def cmd_buy(a):
         p = HOME / f"qr-{o['orderId']}.png"
         private_write(p, base64.b64decode(m[1]))
         v["qrFile"] = str(p)
+    elif qr.startswith(QR_URL):
+        v["qrUrl"] = qr
     return v
 
 
@@ -584,7 +605,12 @@ def cmd_sync(a):
                 r["notified"] = True
                 out["paid" if r["status"] == "confirmed" else
                     "expired" if r["status"] in ("expired", "cancelled") else "problems"].append(row_view(r))
-        out["openCount"] = sum(r["status"] in ABERTAS for r in rows)
+        abertas = [r for r in rows if r["status"] in ABERTAS]
+        out["openCount"] = len(abertas)
+        # Ordem recente costuma ser paga logo; ordem de 24 h nao precisa de consulta a cada minuto.
+        nova = max((parse_dt(r["createdAt"]) for r in abertas), default=None)
+        if nova:
+            out["nextCheckMinutes"] = 1 if datetime.now(timezone.utc) - nova < timedelta(minutes=30) else 10
     return out
 
 
@@ -691,6 +717,8 @@ def main(argv=None):
         out, rc = a.fn(a), 0
     except Erro as e:
         out, rc = {"error": e.code, "message": str(e)}, 1
+        if e.detail:
+            out["detail"] = e.detail
     print(json.dumps(out, ensure_ascii=False, indent=2,
                      default=lambda v: float(v) if isinstance(v, Decimal) else str(v)))
     return rc

@@ -38,7 +38,7 @@ python3 -I scripts/tappix.py <comando>
 
 O script usa só a biblioteca padrão do Python (3.9 ou mais novo) e o `openssl` do sistema. Não instale pacotes para ele funcionar. Se faltar algo, avise o lojista e pare.
 
-Ele responde em JSON. Se vier `error`, explique a `message` em linguagem simples.
+Ele responde em JSON. Se vier `error`, explique a `message` em linguagem simples. O `detail` é o motivo dado pela API: mostre só se o suporte pedir.
 
 `diag` é só para quando o suporte da Tappix pedir. Mostre a resposta completa dele, que não contém segredos.
 

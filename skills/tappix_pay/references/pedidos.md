@@ -43,7 +43,8 @@ Use **uma só** tarefa agendada para todas as cobranças, não uma por cliente.
    - `expired`: "⏰ O Pix de Mateus 1234 venceu sem pagamento. Quer que eu gere outro?"
    - `problems`: avise que houve um problema e oriente a falar com o suporte.
 3. Junte vários avisos da mesma rodada em uma mensagem.
-4. Com `openCount: 0`, encerre a tarefa. A próxima cobrança cria outra.
-5. Se der erro, tente na rodada seguinte. Depois de 3 erros seguidos, avise o lojista.
+4. Siga o `nextCheckMinutes`: 1 minuto enquanto a cobrança é recente, 10 depois da primeira meia hora. Se não der para mudar o intervalo, use 10.
+5. Com `openCount: 0`, encerre a tarefa. A próxima cobrança cria outra.
+6. Se der erro, tente na rodada seguinte. Depois de 3 erros seguidos, avise o lojista.
 
 Se você não consegue agendar tarefas ou o intervalo é longo, diga a verdade: "Não consigo avisar na hora. Escreva **/pedidos** para ver quem pagou."

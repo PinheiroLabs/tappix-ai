@@ -27,6 +27,7 @@ class API(BaseHTTPRequestHandler):
         sig = S.tmp / "sig"; sig.write_bytes(base64.b64decode(self.headers["X-Signature"]))
         ok = subprocess.run(["openssl", "dgst", "-sha256", "-verify", S.tmp / "pub.pem", "-signature", sig],
                             input=msg.encode(), capture_output=True).returncode == 0
+        ok = ok and self.headers["X-Timestamp"].isdigit() == S.unix
         if not ok or self.headers["X-Api-Key"] != "k123":
             return self.reply({"message": "recusado " + str(self.headers["X-Api-Key"])}, 401)
         if path == "/config/app-features": return self.reply(S.features)
@@ -56,6 +57,7 @@ class Base(unittest.TestCase):
         self.tmp = Path(d.name)
         self.s = HTTPServer(("127.0.0.1", 0), API)
         self.s.tmp, self.s.posts, self.s.fail, self.s.orders = self.tmp, [], False, {}
+        self.s.unix = False
         self.s.features = {"buyEnabled": True, "maintenanceMode": False}
         self.s.status = {"commerceEnabled": True, "dailyUsed": 0, "dailyLimit": 6000.0, "partnerFees": [
             {"asset": "DEPIX", "kycLimitNoKyc": 100.0, "kycLimitWithKyc": 6000.0}]}
@@ -199,9 +201,24 @@ class Tests(Base):
     def test_diag_tells_formats_apart_without_secret(self):
         r = self.run_("diag")
         self.assertEqual([x["http"] for x in r["tests"]], [200, 401, 200, 401])
+        self.assertEqual(r["conclusion"], "credencial_ok")
         self.assertIn("recusado [apiKey]", r["tests"][1]["reply"]); self.assertNotIn("k123", json.dumps(r))
         with mock.patch.dict(os.environ, TAPPIX_ENV="production"):
             self.assertEqual(self.run_("diag")["error"], "ambiente")
+
+    def test_diag_conclusions(self):
+        self.s.unix = True
+        self.assertIn("aceita unix", self.run_("diag")["conclusion"])
+        self.assertEqual(self.run_("status")["detail"], "recusado [oculto]")
+        (self.tmp / "pub.pem").write_bytes(t.openssl("ecparam", "-name", "prime256v1", "-genkey", "-noout"))
+        self.assertTrue(self.run_("diag")["conclusion"].startswith("credencial:"))
+
+    def test_qr_link_only_from_known_host(self):
+        base = {"orderId": OID, "status": "pending", "pixCode": "000201", "amountBrl": 20, "expiresAt": "2099-01-01T00:00:00Z"}
+        for url, ok in (("https://resources.eulen.app/qr/pix/x", True), ("https://tappixpay.com/qr/x", False)):
+            with mock.patch.object(t, "decide", return_value={"decision": "ok"}), \
+                    mock.patch.object(t, "api", return_value={**base, "pixQrCode": url}):
+                self.assertEqual("qrUrl" in self.buy("20", "--allow-duplicate"), ok)
 
     def test_short_id_refused(self):
         self.assertEqual(self.run_("order", "01a26112")["error"], "id_invalido")
