@@ -13,6 +13,7 @@ Envie o texto abaixo. Se o lojista pedir ajuda sobre um comando (`/ajuda receber
 > **/pedidos**: quem pagou, quem falta pagar e o que falta enviar. Também: */pedidos pagos* ou */pedidos Ana*
 > **/despachar Ana**: marca como enviado e cria a mensagem com o rastreio
 > **/finalizar Ana**: marca como entregue, sem rastreio
+> **/editar Ana**: corrige nome, telefone, produto ou rastreio
 > **/relatorio 7 dias**: suas vendas no período
 >
 > 👤 **Sua conta**

@@ -267,6 +267,26 @@ class Tests(Base):
             self.assertEqual((self.s.orders[OID]["customerName"], self.s.orders[OID]["trackingCode"]), ("Marcos", "BR1"))
             n = len(self.s.patches); self.run_("orders"); self.assertEqual(len(self.s.patches), n)
 
+    def test_edit(self):
+        self.s.new_api = True; self.buy("20", customer="Marcos 1234"); o = self.s.orders[OID]
+        self.assertEqual(self.run_("edit", OID, "--tracking", "X")["error"], "nao_despachado")
+        o["status"] = "confirmed"; self.run_("finish", OID, "--carrier", "Sedex", "--tracking", "BR1")
+        r = self.run_("edit", OID, "--phone", "4321")
+        self.assertIn("Cliente: Marcos, Telefone: 4321, Produto: Tenis", r["line"]); self.assertNotIn("savedOnlyHere", r)
+        self.assertEqual((o["customerPhone"], o["customerName"], o["trackingCode"]), ("4321", "Marcos", "BR1"))
+        when = t.ledger()[0]["finishedAt"]
+        self.assertIn("Sedex BR2", self.run_("edit", OID, "--tracking", "BR2", "--name", "Marcos Lima")["line"])
+        self.assertEqual((o["trackingCode"], o["customerName"], t.ledger()[0]["finishedAt"]), ("BR2", "Marcos Lima", when))
+        self.assertIn("Telefone: 4321", self.run_("orders")["finalizado"]["orders"][0]["line"])
+        for bad in ("abc", "12", "1" * 21): self.assertEqual(self.run_("edit", OID, "--phone", bad)["error"], "telefone_invalido")
+        self.assertEqual(self.run_("edit", OID)["error"], "nada_para_editar"); self.assertEqual(len(self.s.posts), 1)
+
+    def test_offline_edit_is_kept_and_sent_later(self):
+        self.s.new_api = True; self.buy("20", customer="Marcos 1234"); self.s.new_api = 403
+        self.assertIn("savedOnlyHere", self.run_("edit", OID, "--phone", "4321"))
+        self.assertIn("4321", self.run_("orders")["pendente"]["orders"][0]["line"]); self.assertEqual(self.s.orders[OID]["customerPhone"], "1234")
+        self.s.new_api = True; self.run_("orders"); self.assertEqual(self.s.orders[OID]["customerPhone"], "4321")
+
     def test_changes_made_elsewhere_win(self):
         self.s.new_api = True; self.buy("20"); o = self.s.orders[OID]; o["status"] = "confirmed"
         o.update(customerName="Ana Lima", fulfilledAt="2026-12-23T16:30:00Z")
@@ -433,8 +453,8 @@ class Pure(unittest.TestCase):
     def test_no_sell_or_withdraw(self):
         src = Path(t.__file__).read_text()
         self.assertNotIn("/orders/sell", src); self.assertEqual(sorted(re.findall(r'api\("POST", "([^"]+)', src)), ["/orders/buy", "/orders/buy/quote"])
-        self.assertEqual(sorted(re.findall(r'api\("PATCH", f"/orders/\{[^}]+\}/(\w+)"', src)), ["details", "fulfillments"])
-        self.assertEqual(src.count('"PATCH"'), 2)
+        self.assertEqual(sorted(re.findall(r'api\("PATCH", f"/orders/\{[^}]+\}/(\w+)"', src)), ["details", "details", "fulfillments"])
+        self.assertEqual(src.count('"PATCH"'), 3)
 
     def test_report(self):
         def o(i, day, v, st="confirmed", ty="buy"):

@@ -684,6 +684,8 @@ def cmd_wait(a):
 
 def merge(r, o):
     """Traz para o registro local o que a Tappix guarda. E o que restaura o historico em um Muse novo."""
+    if r.get("detailsPending"):
+        o = {k: v for k, v in o.items() if k not in ("customerName", "customerPhone", "description")}
     if o.get("customerName"):
         r["customer"] = " ".join(x for x in (o["customerName"], o.get("customerPhone")) if x)
     if o.get("description"):
@@ -706,15 +708,15 @@ def send_finish(r):
 
 def push_local(rows):
     """Envia a Tappix o que so existe aqui. Para no primeiro erro: tenta de novo no proximo /pedidos."""
-    for r in [r for r in rows if r["orderId"] and (r.get("finishPending") or r.get("detailsMissing"))][:20]:
+    for r in [r for r in rows if r["orderId"] and (r.get("finishPending") or r.get("detailsMissing") or r.get("detailsPending"))][:20]:
         try:
             if r.get("finishPending"):
                 send_finish(r)
                 update_ledger(r["orderId"], finishPending=False, finishSynced=bool(r.get("finishedAt")))
             campos = detail_fields(r["customer"], r["description"])
-            if r.get("detailsMissing") and campos:
+            if (r.get("detailsMissing") or r.get("detailsPending")) and campos:
                 api("PATCH", f"/orders/{r['orderId']}/details", body=campos)
-                update_ledger(r["orderId"], detailsMissing=False)
+                update_ledger(r["orderId"], detailsMissing=False, detailsPending=False)
         except Erro:
             return
 
@@ -941,6 +943,41 @@ def cmd_finish(a):
     return {**row_view(next(r for r in ledger() if r["orderId"] == a.id)), **aviso}
 
 
+def cmd_edit(a):
+    """/editar: corrige cliente, telefone, produto ou rastreio. Valor e pagamento nao mudam."""
+    r = next((r for r in ledger() if r["orderId"] == a.id), None)
+    if not r:
+        raise Erro("nao_encontrado", "Pedido fora do registro. Rode orders primeiro.")
+    if not any((a.name, a.phone, a.description, a.carrier, a.tracking)):
+        raise Erro("nada_para_editar", "Informe o que mudar: nome, telefone, produto, transportadora ou rastreio.")
+    if a.phone and not (re.fullmatch(r"\+?[\d ()-]*\d{4}", a.phone.strip()) and len(a.phone.strip()) <= 20):
+        raise Erro("telefone_invalido", "Use so numeros, no minimo os 4 ultimos.")
+    if (a.carrier or a.tracking) and not r.get("finishedAt"):
+        raise Erro("nao_despachado", "O rastreio so pode ser editado depois do despacho.")
+    nome, fone = split_customer(r["customer"])
+    nome = " ".join((a.name or nome).split())
+    novo = {"customer": " ".join(x for x in (nome, (a.phone or fone or "").strip()) if x),
+            "description": " ".join((a.description or r["description"]).split())}
+    aviso = {}
+    try:
+        if a.name or a.phone or a.description:
+            novo["detailsPending"] = True
+            api("PATCH", f"/orders/{a.id}/details", body=detail_fields(novo["customer"], novo["description"]))
+            novo.update(detailsPending=False, detailsMissing=False)
+        if a.carrier or a.tracking:
+            novo.update(carrier=a.carrier or r.get("carrier"), tracking=a.tracking or r.get("tracking"), finishPending=True)
+            send_finish({**r, **novo})
+            novo.update(finishPending=False, finishSynced=True)
+    except Erro as e:
+        if e.code in ("credencial_recusada", "requisicao_recusada"):
+            raise
+        if a.carrier or a.tracking:
+            novo.update(carrier=a.carrier or r.get("carrier"), tracking=a.tracking or r.get("tracking"), finishPending=True)
+        aviso = {"savedOnlyHere": e.code}
+    update_ledger(a.id, **novo)
+    return {**row_view(next(r for r in ledger() if r["orderId"] == a.id)), **aviso}
+
+
 def summary(orders):
     paid = [o for o in orders if o["status"] == "confirmed"]
     gross = sum((dec(o["amountBrl"]) for o in paid), Decimal(0))
@@ -1029,6 +1066,8 @@ def main(argv=None):
     add("resend", cmd_resend, ("id", {}), ("--document-stdin", flag), ("--payer-name", {}))
     add("orders", cmd_orders, ("--days", {"type": int}))
     add("sync", cmd_sync)
+    add("edit", cmd_edit, ("id", {}), ("--name", {}), ("--phone", {}), ("--description", {}), ("--carrier", {}),
+        ("--tracking", {}))
     dias = {"type": int}
     add("config", cmd_config, ("--finished-days", dias), ("--expired-days", dias))
     add("clear", cmd_clear, ("group", {"choices": ["finalizados", "vencidos"]}))

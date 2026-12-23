@@ -36,7 +36,7 @@ Leia a skill skills/tappix_pay da versão v0.1.0 de https://github.com/PinheiroL
 
 Você manda ao agente o print do produto ou o preço. Ele confere seu limite, pede sua aprovação, gera o Pix e devolve a mensagem pronta para você encaminhar ao cliente. Depois acompanha o pagamento e avisa você.
 
-Escreva `/ajuda` para ver tudo o que dá para fazer. Comandos: `/cadastrar`, `/pagar` (ou `/receber`, `/cobrar`), `/reenviar`, `/pedidos`, `/limite`, `/taxas`, `/carteira`, `/relatorio`, `/despachar` (ou `/finalizar`), `/configurar`, `/limpar`, `/apagar`, `/atualizar`.
+Escreva `/ajuda` para ver tudo o que dá para fazer. Comandos: `/cadastrar`, `/pagar` (ou `/receber`, `/cobrar`), `/reenviar`, `/pedidos`, `/limite`, `/taxas`, `/carteira`, `/relatorio`, `/despachar` (ou `/finalizar`), `/editar`, `/configurar`, `/limpar`, `/apagar`, `/atualizar`.
 
 ## O que ela não faz
 

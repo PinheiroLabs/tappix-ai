@@ -1,6 +1,6 @@
 ---
 name: tappix_pay
-description: Gera e acompanha cobranças Pix da Tappix Pay para o lojista, com recebimento em DePix na carteira dele. Use em /ajuda, /help, /cadastrar, /pagar, /receber, /cobrar, /reenviar, /pedidos, /limite, /carteira, /relatorio, /despachar, /finalizar, /configurar, /limpar, /apagar, /atualizar, ou quando o lojista pedir para cobrar um cliente.
+description: Gera e acompanha cobranças Pix da Tappix Pay para o lojista, com recebimento em DePix na carteira dele. Use em /ajuda, /help, /cadastrar, /pagar, /receber, /cobrar, /reenviar, /pedidos, /limite, /carteira, /relatorio, /despachar, /finalizar, /editar, /configurar, /limpar, /apagar, /atualizar, ou quando o lojista pedir para cobrar um cliente.
 ---
 
 # Tappix Pay
@@ -25,6 +25,7 @@ O lojista fala com você. Você **não vê as conversas dele com os clientes** e
 | `/carteira` | `wallets`; os dados vêm mascarados. Alteração só no app |
 | `/relatorio 7 dias` | Leia `references/relatorio.md` |
 | `/despachar` ou `/finalizar` | Leia `references/despacho.md` |
+| `/editar` ou `/corrigir` | Leia `references/editar.md` |
 | `/configurar`, `/parametros`, `/limpar` ou `/apagar` | Leia `references/configurar.md` |
 | `/atualizar` | Leia `references/atualizar.md` |
 
