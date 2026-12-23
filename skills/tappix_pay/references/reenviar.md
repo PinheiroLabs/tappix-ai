@@ -7,12 +7,12 @@ Serve para quando o cliente perdeu a mensagem, não pagou a tempo ou pediu o Pix
 
 | `action` | O que aconteceu | O que fazer |
 |---|---|---|
-| `reenviada` | Faltam mais de 5 minutos para vencer | Envie o `customerMessage`, igual ao original |
-| `nova_cobranca` | Venceu ou faltavam 5 minutos ou menos | Envie o novo `customerMessage` e avise o lojista: "O Pix anterior venceu ou estava vencendo, então gerei outro com o mesmo valor." |
+| `reenviada` | Faltam mais de 5 minutos para vencer | Envie o `customerMessage` e o `pixMessage`, iguais aos originais |
+| `nova_cobranca` | Venceu ou faltavam 5 minutos ou menos | Envie os novos `customerMessage` e `pixMessage` e avise o lojista: "O Pix anterior venceu ou estava vencendo, então gerei outro com o mesmo valor." |
 | `ja_paga` | O cliente já pagou | Não envie nada ao cliente. Avise o lojista e lembre do `/despachar` |
 | `em_processamento` | O pagamento está sendo confirmado | Peça para esperar. Não gere outra cobrança |
 | `problema` | Bloqueada, falhou ou foi devolvida | Oriente a falar com o suporte |
 | `nao_gerada` | Não deu para criar a nova | Siga a tabela de `decision` em `cobranca.md`. Com `precisa_documento`, peça o CPF/CNPJ de novo, porque ele não fica guardado, e repita com `--document-stdin` |
 
-3. **Entregue** como em `cobranca.md`: o `customerMessage` sozinho, sem mudar nada, e depois uma mensagem só para o lojista.
+3. **Entregue** como em `cobranca.md`: as duas mensagens separadas, sem mudar nada, e depois uma terceira só para o lojista.
 4. **Acompanhe** com a verificação de `pedidos.md`.

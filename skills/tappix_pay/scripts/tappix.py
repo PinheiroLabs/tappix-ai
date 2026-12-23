@@ -334,9 +334,10 @@ def pix_crc(text):
     return f"{c:04X}"
 
 
-def customer_message(o, customer, description, new_code=False):
-    """Mensagem unica para encaminhar. O codigo vai entre crases simples: sem elas os asteriscos somem,
-    e com crases triplas o WhatsApp mostra "JavaScript" ou mistura o rotulo ao codigo."""
+def customer_messages(o, customer, description, new_code=False):
+    """Duas mensagens para encaminhar juntas: a cobranca e o codigo Pix sozinho.
+
+    O bloco de tres crases, sem rotulo, preserva os asteriscos e da o botao de copiar no WhatsApp."""
     pix = o["pixCode"]
     if pix[-8:-4] != "6304" or pix_crc(pix[:-4]) != pix[-4:].upper() or "`" in pix or "\n" in pix:
         raise Erro("pix_invalido", f"A ordem {o.get('orderId')} veio com codigo Pix invalido. Nao envie ao cliente.")
@@ -347,13 +348,13 @@ def customer_message(o, customer, description, new_code=False):
     valor = f"{dec(v['amountBrl']):,.2f}".replace(",", "x").replace(".", ",").replace("x", ".")
     linhas = [f"Oi, {nome}! Segue o Pix da sua compra:" if nome else "Oi! Segue o Pix da sua compra:", "",
               f"**{produto}**: R$ {valor}", f"Pedido {v['idShort']}-{v['ref']}",
-              f"Válido até {v['expiresAtBrasilia']}", "", "**Pix copia e cola:**", f"`{pix}`"]
+              f"Válido até {v['expiresAtBrasilia']}", "", "👇 **Copie o código da próxima mensagem** e cole no app do seu banco, em Pix copia e cola."]
     if new_code:
         linhas[1:1] = ["", "Este código substitui o anterior. Se você já pagou, não pague de novo."]
     linhas += ["", "**Pague de uma conta no seu próprio nome.** Pix enviado da conta de outra pessoa é recusado. "
                "O Pix é processado por um parceiro da Tappix Pay, então o recebedor pode aparecer com nome "
                "diferente do nosso. Confira o valor antes de confirmar."]
-    return "\n".join(linhas)
+    return {"customerMessage": "\n".join(linhas), "pixMessage": f"```\n{pix}\n```"}
 
 
 def get_order(oid):
@@ -530,7 +531,7 @@ def create(a, amount, doc, replaces=None):
     if not o.get("pixCode"):
         raise Erro("sem_pix", f"Ordem {o['orderId']} criada sem codigo Pix. Consulte de novo antes de enviar.")
     v = {**order_view(o), "decision": "ok", "customer": a.customer, "description": a.description,
-         "customerMessage": customer_message(o, a.customer, a.description, bool(replaces))}
+         **customer_messages(o, a.customer, a.description, bool(replaces))}
     qr = str(o.get("pixQrCode") or "")
     m = re.fullmatch(r"(?:data:image/png;base64,)?(iVBOR[A-Za-z0-9+/=]+)", qr)
     if m:
@@ -573,7 +574,7 @@ def cmd_resend(a):
         if not o["pixCode"]:
             raise Erro("sem_pix", "A API nao devolveu o codigo Pix desta ordem.")
         v = {"action": "reenviada", **order_view(o), "customer": r["customer"], "description": r["description"],
-             "customerMessage": customer_message(o, r["customer"], r["description"], bool(r.get("replaces")))}
+             **customer_messages(o, r["customer"], r["description"], bool(r.get("replaces")))}
         if str(o.get("pixQrCode") or "").startswith(QR_URL):
             v["qrUrl"] = o["pixQrCode"]
         return v
@@ -589,7 +590,7 @@ def cmd_order(a):
     v = order_view(o)
     r = next((r for r in ledger() if r["orderId"] == a.id), None)
     if r and o.get("pixCode") and o.get("status") in ABERTAS and parse_dt(o["expiresAt"]) > datetime.now(timezone.utc):
-        v["customerMessage"] = customer_message(o, r["customer"], r["description"])
+        v.update(customer_messages(o, r["customer"], r["description"]))
     return v
 
 

@@ -6,7 +6,7 @@ Ajuste ao tom da loja. Mantenha valor, prazo, titularidade e aviso sobre o receb
 > Oi, [nome]! Para gerar o Pix de R$ [valor], preciso do CPF ou CNPJ de quem vai pagar. Ele é usado só para identificar o pagador nesta compra.
 
 **Cobrança**
-Vem pronta do script, no campo `customerMessage`. Envie como está; veja `cobranca.md`.
+Vem pronta do script, nos campos `customerMessage` e `pixMessage`. Envie como estão; veja `cobranca.md`.
 
 **Limite insuficiente** (não cite o limite ao cliente)
 > Oi, [nome]! Não consegui gerar o seu Pix agora. Estou resolvendo e já te retorno por aqui. Obrigado pela paciência!

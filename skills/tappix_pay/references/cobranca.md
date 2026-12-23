@@ -21,12 +21,15 @@ O lojista encaminha para você o print do produto, ou informa o preço ou uma co
 
 3. **Aprovar.** Mostre: "Cobrar R$ 129,90 de Ana 4821 por Tênis X?" e espere o sim.
 4. **Criar.** `buy --amount 129.90 --customer "Ana 4821" --description "Tênis X" --approved`. O CPF/CNPJ vai pela entrada padrão, com `--document-stdin`. Se o lojista informar o nome completo do pagador, inclua `--payer-name`.
-5. **Entregar em uma única mensagem.** Envie o `customerMessage` **exatamente como veio**, sozinho, em uma mensagem só, para o lojista encaminhar com um toque.
-   - Não escreva nada antes nem depois dele na mesma mensagem e não divida.
-   - Não reescreva o código Pix e mantenha-o entre crases simples, como veio. Sem elas, os `***` somem e o banco recusa o código. Nunca use bloco com três crases: o WhatsApp mostra "JavaScript" e assusta o cliente.
-   - Se vier `qrFile`, envie a imagem em seguida. Não use outros sites para gerar QR Code.
-   - Só depois, em **outra** mensagem, fale com o lojista: "Pronto! Encaminhe a mensagem acima para [cliente]." Se vier `qrUrl`, inclua aqui o link "Ver QR Code", para quem vai pagar por outro aparelho. Avisos de teste também vão aqui, nunca na mensagem do cliente.
-   - Para reenviar uma cobrança aberta, siga `reenviar.md`.
+5. **Entregar em duas mensagens**, nesta ordem, para o lojista encaminhar juntas:
+   1. `customerMessage`: a cobrança, com valor, validade e avisos.
+   2. `pixMessage`: só o código Pix.
+
+   Envie cada uma **exatamente como veio**, sozinha, sem título, comentário ou aviso junto. Mantenha o `pixMessage` no bloco de três crases, sem escrever nada ao lado das crases: é o que dá o botão de copiar e preserva os `***`. Sem eles, o banco recusa o código.
+
+   Só depois, em **outra** mensagem, fale com o lojista: "Pronto! Selecione as duas mensagens acima e encaminhe para [cliente]." Avisos de teste também vão aqui, nunca nas mensagens do cliente. Se vier `qrUrl`, inclua aqui o link "Ver QR Code", para quem vai pagar por outro aparelho. Se vier `qrFile`, envie a imagem. Não use outros sites para gerar QR Code.
+
+   Para reenviar uma cobrança aberta, siga `reenviar.md`.
 6. **Acompanhar.** Ligue a verificação em segundo plano descrita em `pedidos.md`. Diga ao lojista: "Vou acompanhar e te aviso quando [cliente] pagar." Só prometa isso se a verificação estiver mesmo ligada.
 
 Se o cliente disser que pagou e a ordem não estiver `confirmed`, diga ao lojista para esperar e, depois do vencimento, falar com o suporte. Não libere a mercadoria.

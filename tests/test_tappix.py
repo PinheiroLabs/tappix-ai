@@ -224,16 +224,17 @@ class Tests(Base):
                     mock.patch.object(t, "api", return_value={**base, "pixQrCode": url}):
                 self.assertEqual("qrUrl" in self.buy("20", "--allow-duplicate"), ok)
 
-    def test_single_message_keeps_pix_code_intact(self):
-        m = self.run_("buy", "--amount", "20", "--customer", "Marcos 1234", "--description", "*camiseta* `x`\nPIX", "--approved")["customerMessage"]
-        self.assertIn(f"\n`{PIX}`\n", m); self.assertEqual(m.count("`"), 2)
+    def test_two_messages_keep_pix_code_intact(self):
+        r = self.run_("buy", "--amount", "20", "--customer", "Marcos 1234", "--description", "*camiseta* `x`\nPIX", "--approved")
+        m = r["customerMessage"]
+        self.assertEqual(r["pixMessage"], f"```\n{PIX}\n```"); self.assertNotIn(PIX, m); self.assertNotIn("`", m)
         self.assertTrue(m.startswith("Oi, Marcos! ")); self.assertIn("**camiseta x PIX**: R$ 20,00", m)
 
     def test_pix_checksum(self):
         real = "00020101021226860014br.gov.bcb.pix2564qrcode.finservices.com.br/qr/v2/09C07920253E9C357E463E81C082A4AC5204000053039865802BR5914MAG GROUP LTDA6009SAO PAULO62070503***6304"
         self.assertEqual(t.pix_crc(real), "44A8")
         with self.assertRaises(t.Erro):
-            t.customer_message({"orderId": OID, "pixCode": PIX.replace("***", "*")}, "Ana", "x")
+            t.customer_messages({"orderId": OID, "pixCode": PIX.replace("***", "*")}, "Ana", "x")
 
     def expire_in(self, oid, minutes):
         self.s.orders[oid]["expiresAt"] = (datetime.now(timezone.utc) + timedelta(minutes=minutes)).strftime("%Y-%m-%dT%H:%M:%SZ")
@@ -242,7 +243,7 @@ class Tests(Base):
         first = self.buy("20"); self.expire_in(OID, 6)
         r = self.run_("resend", OID)
         self.assertEqual((r["action"], r["orderId"], len(self.s.posts)), ("reenviada", OID, 1))
-        self.assertIn(PIX, r["customerMessage"]); self.assertNotIn("substitui", r["customerMessage"])
+        self.assertIn(PIX, r["pixMessage"]); self.assertNotIn("substitui", r["customerMessage"])
 
     def test_resend_creates_new_order_near_or_after_expiry(self):
         for minutes, status in ((4, "pending"), (-1, "pending"), (-1, "expired")):
