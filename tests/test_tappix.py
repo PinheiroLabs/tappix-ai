@@ -107,10 +107,17 @@ class Tests(Base):
                          {"toAsset": "depix", "toNetwork": "liquid", "flagCommerce": True})
         self.assertNotIn("982", (t.HOME / "vendas.json").read_text())
 
-    def test_splitting_does_not_avoid_document(self):
+    def test_document_rule_is_per_charge(self):
         self.assertEqual(self.buy("60")["decision"], "ok")
-        self.assertEqual(self.buy("50")["decision"], "precisa_documento")
-        self.assertEqual(self.buy("50", customer="Bia")["decision"], "ok")
+        self.assertEqual(self.buy("50")["decision"], "ok")
+
+    def test_holder_warning_only_with_document(self):
+        aviso, parceiro = "conta no seu próprio nome", "O Pix é processado por um parceiro da Tappix Pay"
+        m = self.buy("100")["customerMessage"]
+        self.assertNotIn(aviso, m); self.assertNotIn("recusado", m); self.assertIn(parceiro, m)
+        m = self.buy("100.01", "--document-stdin", stdin="529.982.247-25")["customerMessage"]
+        self.assertIn(aviso, m); self.assertIn(parceiro, m)
+        self.assertNotIn(aviso, self.run_("resend", OID)["customerMessage"])
 
     def test_blocks(self):
         self.s.status["dailyUsed"] = 5950
@@ -236,7 +243,7 @@ class Tests(Base):
         real = "00020101021226860014br.gov.bcb.pix2564qrcode.finservices.com.br/qr/v2/09C07920253E9C357E463E81C082A4AC5204000053039865802BR5914MAG GROUP LTDA6009SAO PAULO62070503***6304"
         self.assertEqual(t.pix_crc(real), "44A8")
         with self.assertRaises(t.Erro):
-            t.customer_messages({"orderId": OID, "pixCode": PIX.replace("***", "*")}, "Ana", "x")
+            t.customer_messages({"orderId": OID, "pixCode": PIX.replace("***", "*")}, "Ana", "x", False)
 
     def expire_in(self, oid, minutes):
         self.s.orders[oid]["expiresAt"] = (datetime.now(timezone.utc) + timedelta(minutes=minutes)).strftime("%Y-%m-%dT%H:%M:%SZ")
@@ -252,7 +259,7 @@ class Tests(Base):
             with self.subTest(minutes=minutes, status=status):
                 self.s.posts.clear(); self.s.orders.clear(); (t.HOME / "vendas.json").unlink(missing_ok=True)
                 self.buy("60"); self.expire_in(OID, minutes); self.s.orders[OID]["status"] = status
-                r = self.run_("resend", OID)  # 60 + 60 nao pode pedir documento: e a mesma venda
+                r = self.run_("resend", OID)
                 self.assertEqual((r["action"], r["replaces"], len(self.s.posts)), ("nova_cobranca", OID, 2))
                 self.assertIn("substitui o anterior", r["customerMessage"])
                 again = self.run_("resend", OID)  # pedir de novo usa a nova, sem criar a terceira

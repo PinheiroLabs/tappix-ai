@@ -272,18 +272,7 @@ def partner(st):
     return fees[0] if len(fees) == 1 else {}
 
 
-def no_doc_today(customer, ignore=None):
-    """Total cobrado hoje deste cliente sem documento (pago ou ainda em aberto), sem contar ordem substituida."""
-    hoje = datetime.now(BRT).date()
-    fora = {r["replaces"] for r in ledger() if r.get("replaces")} | {ignore}
-    return sum((dec(r["amountBrl"]) for r in ledger()
-                if r["customer"].casefold() == customer.casefold() and not r["withDocument"]
-                and r.get("status") not in NAO_PAGAS
-                and (r["orderId"] not in fora or r["status"] == "confirmed")
-                and parse_dt(r["createdAt"]).astimezone(BRT).date() == hoje), Decimal(0))
-
-
-def decide(amount, customer, has_doc, ignore=None):
+def decide(amount, has_doc):
     minimo = contract().get("buy_minimum")
     if minimo and amount < dec(minimo):
         return {"decision": "abaixo_do_minimo", "minimum": dec(minimo), "action": "Informar o valor minimo."}
@@ -306,7 +295,7 @@ def decide(amount, customer, has_doc, ignore=None):
         return {**out, "decision": "acima_do_maximo", "action": "Valor acima do maximo por pagador."}
     # Sem o limite na resposta, exige documento (falha para o lado seguro).
     kyc = dec(p.get("kycLimitNoKyc") or 0)
-    if not has_doc and amount + no_doc_today(customer, ignore) > kyc:
+    if not has_doc and amount > kyc:
         return {**out, "decision": "precisa_documento",
                 "action": "Pedir CPF/CNPJ do pagador. Nao dividir a venda para evitar."}
     return {**out, "decision": "ok"}
@@ -333,7 +322,7 @@ def pix_crc(text):
     return f"{c:04X}"
 
 
-def customer_messages(o, customer, description, new_code=False):
+def customer_messages(o, customer, description, with_document, new_code=False):
     """Duas mensagens para encaminhar juntas: a cobranca e o codigo Pix sozinho.
 
     O bloco de tres crases, sem rotulo, preserva os asteriscos e da o botao de copiar no WhatsApp."""
@@ -350,8 +339,10 @@ def customer_messages(o, customer, description, new_code=False):
               f"Válido até {v['expiresAtBrasilia']}", "", "👇 **Copie o código da próxima mensagem** e cole no app do seu banco, em Pix copia e cola."]
     if new_code:
         linhas[1:1] = ["", "Este código substitui o anterior. Se você já pagou, não pague de novo."]
-    linhas += ["", "**Pague de uma conta no seu próprio nome.** Pix enviado da conta de outra pessoa é recusado. "
-               "O Pix é processado por um parceiro da Tappix Pay, então o recebedor pode aparecer com nome "
+    # Sem CPF/CNPJ informado nao ha titular para comparar: o aviso so vale quando o documento foi pedido.
+    titular = ("**Pague de uma conta no seu próprio nome.** Pix enviado da conta de outra pessoa é recusado. "
+               if with_document else "")
+    linhas += ["", titular + "O Pix é processado por um parceiro da Tappix Pay, então o recebedor pode aparecer com nome "
                "diferente do nosso. Confira o valor antes de confirmar."]
     return {"customerMessage": "\n".join(linhas), "pixMessage": f"```\n{pix}\n```"}
 
@@ -463,7 +454,7 @@ def cmd_wallets(a):
 
 
 def cmd_check(a):
-    return decide(amount_arg(a.amount), a.customer, a.has_document)
+    return decide(amount_arg(a.amount), a.has_document)
 
 
 def cmd_quote(a):
@@ -493,7 +484,7 @@ def create(a, amount, doc, replaces=None):
                                         "localizar a ordem antes de repetir com --allow-duplicate.")
         if r["status"] == "pending" and parse_dt(r["expiresAt"]) > now:
             raise Erro("ordem_duplicada", f"Ja existe cobranca aberta igual: {r['orderId']}")
-    d = decide(amount, a.customer, bool(doc), replaces)
+    d = decide(amount, bool(doc))
     if d["decision"] != "ok":
         return d
     c = contract()
@@ -530,7 +521,7 @@ def create(a, amount, doc, replaces=None):
     if not o.get("pixCode"):
         raise Erro("sem_pix", f"Ordem {o['orderId']} criada sem codigo Pix. Consulte de novo antes de enviar.")
     v = {**order_view(o), "decision": "ok", "customer": a.customer, "description": a.description,
-         **customer_messages(o, a.customer, a.description, bool(replaces))}
+         **customer_messages(o, a.customer, a.description, bool(doc), bool(replaces))}
     # A API pode devolver um link do parceiro: ele nao e repassado, para a cobranca ficar so com a loja.
     qr = str(o.get("pixQrCode") or "")
     m = re.fullmatch(r"(?:data:image/png;base64,)?(iVBOR[A-Za-z0-9+/=]+)", qr)
@@ -572,7 +563,7 @@ def cmd_resend(a):
         if not o["pixCode"]:
             raise Erro("sem_pix", "A API nao devolveu o codigo Pix desta ordem.")
         v = {"action": "reenviada", **order_view(o), "customer": r["customer"], "description": r["description"],
-             **customer_messages(o, r["customer"], r["description"], bool(r.get("replaces")))}
+             **customer_messages(o, r["customer"], r["description"], r["withDocument"], bool(r.get("replaces")))}
         return v
     doc = valid_document(sys.stdin.read()) if a.document_stdin else None
     a.customer, a.description, a.allow_duplicate = r["customer"], r["description"], False
@@ -586,7 +577,7 @@ def cmd_order(a):
     v = order_view(o)
     r = next((r for r in ledger() if r["orderId"] == a.id), None)
     if r and o.get("pixCode") and o.get("status") in ABERTAS and parse_dt(o["expiresAt"]) > datetime.now(timezone.utc):
-        v.update(customer_messages(o, r["customer"], r["description"]))
+        v.update(customer_messages(o, r["customer"], r["description"], r["withDocument"]))
     return v
 
 
@@ -807,7 +798,7 @@ def main(argv=None):
     add("status", cmd_status)
     add("wallets", cmd_wallets)
     add("diag", cmd_diag)
-    add("check", cmd_check, ("--amount", need), ("--customer", need), ("--has-document", flag))
+    add("check", cmd_check, ("--amount", need), ("--customer", {}), ("--has-document", flag))
     add("quote", cmd_quote, ("--amount", need))
     add("buy", cmd_buy, ("--amount", need), ("--customer", need), ("--description", need),
         ("--document-stdin", flag), ("--payer-name", {}), ("--approved", flag), ("--allow-duplicate", flag))

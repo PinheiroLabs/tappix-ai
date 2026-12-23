@@ -6,7 +6,7 @@ O lojista encaminha para você o print do produto, ou informa o preço ou uma co
    - Print: extraia produto e preço. Com mais de um preço (parcelado, "de/por", frete, variações), pergunte qual vale. Nunca adivinhe.
    - Cobrança que já existe, vencida ou não: siga `reenviar.md`.
    - Pergunte qual é o cliente. Use sempre a mesma identificação para a mesma pessoa, como `Ana 4821` (nome e final do telefone).
-2. **Verificar.** O CPF/CNPJ é exigido **acima** do limite sem documento (`documentRequiredAbove`): se for R$ 100, uma venda de R$ 100,00 não precisa e uma de R$ 100,01 precisa. As vendas do mesmo cliente no mesmo dia são somadas. Quem decide é o `check`; não calcule por conta própria.
+2. **Verificar.** O CPF/CNPJ é exigido **acima** do limite sem documento (`documentRequiredAbove`): se for R$ 100, uma venda de R$ 100,00 não precisa e uma de R$ 100,01 precisa. Vale o valor de cada cobrança. Quem decide é o `check`; não calcule por conta própria.
    Comando: `check --amount 129.90 --customer "Ana 4821"`
 
 | `decision` | O que fazer |
@@ -22,7 +22,7 @@ O lojista encaminha para você o print do produto, ou informa o preço ou uma co
 3. **Aprovar.** Mostre: "Cobrar R$ 129,90 de Ana 4821 por Tênis X?" e espere o sim.
 4. **Criar.** `buy --amount 129.90 --customer "Ana 4821" --description "Tênis X" --approved`. O CPF/CNPJ vai pela entrada padrão, com `--document-stdin`. Se o lojista informar o nome completo do pagador, inclua `--payer-name`.
 5. **Entregar em duas mensagens**, nesta ordem, para o lojista encaminhar juntas:
-   1. `customerMessage`: a cobrança, com valor, validade e avisos.
+   1. `customerMessage`: a cobrança, com valor, validade e avisos. O aviso de pagar com conta no próprio nome só vem quando o CPF/CNPJ foi pedido; não o acrescente por conta própria.
    2. `pixMessage`: só o código Pix.
 
    Envie cada uma **exatamente como veio**, sozinha, sem título, comentário ou aviso junto. Mantenha o `pixMessage` no bloco de três crases, sem escrever nada ao lado das crases: é o que dá o botão de copiar e preserva os `***`. Sem eles, o banco recusa o código.
