@@ -564,7 +564,8 @@ def cmd_resend(a):
         o = {**o, "orderId": r["orderId"], "pixCode": o.get("pixCode") or r.get("pixCode")}
         if not o["pixCode"]:
             raise Erro("sem_pix", "A API nao devolveu o codigo Pix desta ordem.")
-        v = {"action": "reenviada", **order_view(o), "customer": r["customer"], "description": r["description"],
+        update_ledger(r["orderId"], sentAt=datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"))
+        v = {"action": "reenviada", "nextCheckMinutes": 1, **order_view(o), "customer": r["customer"], "description": r["description"],
              **customer_messages(o, r["customer"], r["description"], r["withDocument"], bool(r.get("replaces")))}
         return v
     doc = valid_document(sys.stdin.read()) if a.document_stdin else None
@@ -684,8 +685,17 @@ def cmd_orders(a):
         if k in ("finalizado", "vencido") and parse_dt(r["createdAt"]) < corte:
             continue
         g[k].append(r)
-    return {k: {"count": len(v), "totalBrl": sum((dec(r["amountBrl"]) for r in v), Decimal(0)),
-                "orders": [with_links(r, rows) for r in v]} for k, v in g.items()}
+    abertas = [r for r in rows if r["status"] in ABERTAS]
+    extra = {"nextCheckMinutes": next_check(abertas)} if abertas else {}
+    return {**extra, **{k: {"count": len(v), "totalBrl": sum((dec(r["amountBrl"]) for r in v), Decimal(0)),
+                "orders": [with_links(r, rows) for r in v]} for k, v in g.items()}}
+
+
+def next_check(abertas):
+    """1 min com pagamento em processamento ou codigo enviado ha menos de 30 min; senao, 5."""
+    limite = datetime.now(timezone.utc) - timedelta(minutes=30)
+    rapido = any(r["status"] != "pending" or parse_dt(r.get("sentAt") or r["createdAt"]) > limite for r in abertas)
+    return 1 if rapido else 5
 
 
 def cmd_sync(a):
@@ -706,10 +716,8 @@ def cmd_sync(a):
                     "expired" if r["status"] in ("expired", "cancelled") else "problems"].append(with_links(r, rows))
         abertas = [r for r in rows if r["status"] in ABERTAS]
         out["openCount"] = len(abertas)
-        # Ordem recente costuma ser paga logo; ordem de 24 h nao precisa de consulta a cada minuto.
-        nova = max((parse_dt(r["createdAt"]) for r in abertas), default=None)
-        if nova:
-            out["nextCheckMinutes"] = 1 if datetime.now(timezone.utc) - nova < timedelta(minutes=30) else 10
+        if abertas:
+            out["nextCheckMinutes"] = next_check(abertas)
     return out
 
 

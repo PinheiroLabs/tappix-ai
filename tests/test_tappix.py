@@ -160,7 +160,7 @@ class Tests(Base):
         self.assertEqual(self.run_("sync")["paid"], [])  # wait ja avisou
 
     def count(self):
-        return {k: v["count"] for k, v in self.run_("orders").items() if v["count"]}
+        return {k: v["count"] for k, v in self.run_("orders").items() if isinstance(v, dict) and v["count"]}
 
     def test_order_lifecycle(self):
         for n, v in (("Ana", "20"), ("Mateus", "30"), ("Tiago", "40")):
@@ -178,6 +178,21 @@ class Tests(Base):
         self.assertEqual(self.run_("finish", OID, "--tracking", "BR1")["tracking"], "BR1")
         self.assertEqual(self.count(), {"pendente": 1, "finalizado": 1, "vencido": 1})
         self.run_("finish", OID, "--undo"); self.assertEqual(self.count()["pago"], 1)
+
+    def test_check_interval(self):
+        self.buy("20")
+        self.assertEqual(self.run_("sync")["nextCheckMinutes"], 1)
+        with t.editing() as rows: rows[0]["createdAt"] = "2026-01-01T00:00:00Z"
+        self.assertEqual(self.run_("sync")["nextCheckMinutes"], 5)
+        self.assertEqual(self.run_("resend", OID)["nextCheckMinutes"], 1)
+        self.assertEqual(self.run_("sync")["nextCheckMinutes"], 1)
+        with t.editing() as rows: rows[0]["sentAt"] = "2026-01-01T00:00:00Z"
+        self.s.orders[OID]["status"] = "processing"
+        self.assertEqual(self.run_("orders")["nextCheckMinutes"], 1)
+
+    def test_paid_seen_in_orders_is_still_announced(self):
+        self.buy("20"); self.s.orders[OID]["status"] = "confirmed"; self.run_("orders")
+        self.assertEqual(len(self.run_("sync")["paid"]), 1)
 
     def test_uncertain_order_is_recovered(self):
         self.s.fail = True; self.buy("30")

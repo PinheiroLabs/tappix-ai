@@ -45,7 +45,8 @@ Use **uma só** tarefa agendada para todas as cobranças, não uma por cliente.
    - `expired`: "⏰ O Pix de Mateus 1234 venceu sem pagamento. Para mandar outro, escreva **/reenviar Mateus**."
    - `problems`: avise que houve um problema e oriente a falar com o suporte.
 3. Junte vários avisos da mesma rodada em uma mensagem.
-4. Siga o `nextCheckMinutes`: 1 minuto enquanto a cobrança é recente, 10 depois da primeira meia hora. Se não der para mudar o intervalo, use 10.
+4. Siga o `nextCheckMinutes`, que também vem no `orders` e no `resend`: 1 minuto se houver pagamento em processamento ou código enviado há menos de meia hora; 5 nos outros casos. Quando ele mudar, ajuste a tarefa **na hora**. Se não der para mudar o intervalo, deixe em 1 minuto.
+   - Ao dizer "te aviso", confirme antes que a tarefa existe e está ativa. Se não estiver, crie de novo.
 5. Com `openCount: 0`, encerre a tarefa. A próxima cobrança cria outra.
 6. Se der erro, tente na rodada seguinte. Depois de 3 erros seguidos, avise o lojista.
 
