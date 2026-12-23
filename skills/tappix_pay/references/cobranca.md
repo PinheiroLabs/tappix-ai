@@ -25,7 +25,7 @@ O lojista encaminha para você o print do produto, ou informa o preço ou uma co
    1. `customerMessage`: a cobrança, com valor, validade e avisos. O aviso de pagar com conta no próprio nome só vem quando o CPF/CNPJ foi pedido; não o acrescente por conta própria.
    2. `pixMessage`: só o código Pix.
 
-   Envie cada uma **exatamente como veio**, sozinha, sem título, comentário ou aviso junto. Mantenha o `pixMessage` entre crases simples, como veio: sem elas, os `***` somem e o banco recusa o código. Nunca use bloco com três crases, porque o WhatsApp mostra "JavaScript" e assusta o cliente.
+   Envie cada uma **exatamente como veio**, sozinha, sem título, comentário ou aviso junto. Mantenha o `pixMessage` no bloco de três crases, como veio, sem escrever nada ao lado delas. O botão do bloco copia só o código. Com crases simples ou sem crases, o cliente copia sinais a mais ou a menos e o banco recusa.
 
    Só depois, em **outra** mensagem, fale com o lojista: "Pronto! Selecione as duas mensagens acima e encaminhe para [cliente]." Avisos de teste também vão aqui, nunca nas mensagens do cliente. Se vier `qrFile`, envie a imagem. Não mostre links de parceiros nem use outros sites para gerar QR Code.
 

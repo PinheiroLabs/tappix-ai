@@ -1,6 +1,6 @@
 # Uso das marcas Tappix
 
-O código deste repositório é aberto, sob a licença Apache 2.0. **As marcas não são.** A seção 6 da licença não dá direito de uso dos nomes, logos e sinais da Tappix e da Tappix Pay. Há pedido de registro de marca em andamento no INPI.
+O código deste repositório é aberto, sob a licença Apache 2.0. **As marcas não são.** A seção 6 da licença não dá direito de uso dos nomes, logos e sinais da Tappix e da Tappix Pay. Os pedidos de registro de "Tappix" e "Tappix Pay" estão em andamento no INPI, em nome da F & M DIGITAL ASSETS LTDA.
 
 ## Pode, sem pedir
 

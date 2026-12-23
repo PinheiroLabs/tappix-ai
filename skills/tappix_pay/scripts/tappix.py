@@ -325,7 +325,8 @@ def pix_crc(text):
 def customer_messages(o, customer, description, with_document, new_code=False):
     """Duas mensagens para encaminhar juntas: a cobranca e o codigo Pix sozinho.
 
-    Crases simples preservam os asteriscos. Com tres, o WhatsApp mostra o rotulo "JavaScript"."""
+    Bloco de tres crases, testado no app do banco: o botao copia so o codigo. Com crases simples,
+    o WhatsApp copia as crases junto e o banco recusa. Nao trocar sem testar um pagamento."""
     pix = o["pixCode"]
     if pix[-8:-4] != "6304" or pix_crc(pix[:-4]) != pix[-4:].upper() or "`" in pix or "\n" in pix:
         raise Erro("pix_invalido", f"A ordem {o.get('orderId')} veio com codigo Pix invalido. Nao envie ao cliente.")
@@ -344,7 +345,7 @@ def customer_messages(o, customer, description, with_document, new_code=False):
                if with_document else "")
     linhas += ["", titular + "O Pix é processado por um parceiro da Tappix Pay, então o recebedor pode aparecer com nome "
                "diferente do nosso. Confira o valor antes de confirmar."]
-    return {"customerMessage": "\n".join(linhas), "pixMessage": f"`{pix}`"}
+    return {"customerMessage": "\n".join(linhas), "pixMessage": f"```\n{pix}\n```"}
 
 
 def get_order(oid):
