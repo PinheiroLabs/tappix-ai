@@ -6,12 +6,7 @@ Ajuste ao tom da loja. Mantenha valor, prazo, titularidade e aviso sobre o receb
 > Oi, [nome]! Para gerar o Pix de R$ [valor], preciso do CPF ou CNPJ de quem vai pagar. Ele é usado só para identificar o pagador nesta compra.
 
 **Cobrança**
-> Oi, [nome]! Segue o Pix da sua compra:
-> *[produto]*: R$ [valor]
-> Pedido [idShort]-[ref]
-> Válido até [expiresAtBrasilia]
->
-> *Pague de uma conta no seu próprio nome.* Pix enviado da conta de outra pessoa é recusado. O Pix é processado por um parceiro da Tappix Pay, então o recebedor pode aparecer com nome diferente do nosso. Confira o valor antes de confirmar.
+Vem pronta do script, no campo `customerMessage`. Envie como está; veja `cobranca.md`.
 
 **Limite insuficiente** (não cite o limite ao cliente)
 > Oi, [nome]! Não consegui gerar o seu Pix agora. Estou resolvendo e já te retorno por aqui. Obrigado pela paciência!

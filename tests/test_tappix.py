@@ -11,6 +11,8 @@ import tappix as t
 
 OID = "01a26112-cc8a-732a-95b1-36645f8c5a4d"
 PREFIX = "/tappix/api/v1"
+PIX = "0002015914MAG GROUP LTDA62070503***6304"
+PIX += t.pix_crc(PIX)
 
 
 class API(BaseHTTPRequestHandler):
@@ -40,7 +42,7 @@ class API(BaseHTTPRequestHandler):
                              "expiresAt": "2099-01-01T00:00:00Z"}
             if S.fail: return self.reply({}, 502)
             exp = (datetime.now(timezone.utc) + timedelta(minutes=20)).strftime("%Y-%m-%dT%H:%M:%S.123456Z")
-            return self.reply({"orderId": oid, "status": "pending", "pixCode": "000201", "pixQrCode": "string",
+            return self.reply({"orderId": oid, "status": "pending", "pixCode": PIX, "pixQrCode": "string",
                                "amountBrl": f"{S.posts[-1]['amountBrl']:.2f}", "expiresAt": exp}, 201)
         if path == "/orders":
             return self.reply({"data": list(S.orders.values()), "pagination": {"limit": 100, "offset": 0, "total": len(S.orders)}})
@@ -86,7 +88,7 @@ class Tests(Base):
 
     def test_small_sale_needs_no_document(self):
         r = self.buy("99.99")
-        self.assertEqual((r["decision"], r["pixCode"]), ("ok", "000201"))
+        self.assertEqual((r["decision"], r["pixCode"]), ("ok", PIX))
         self.assertIn("horário de Brasília", r["expiresAtBrasilia"])
         self.assertNotIn("cpfCnpj", self.s.posts[0])
 
@@ -214,11 +216,22 @@ class Tests(Base):
         self.assertTrue(self.run_("diag")["conclusion"].startswith("credencial:"))
 
     def test_qr_link_only_from_known_host(self):
-        base = {"orderId": OID, "status": "pending", "pixCode": "000201", "amountBrl": 20, "expiresAt": "2099-01-01T00:00:00Z"}
+        base = {"orderId": OID, "status": "pending", "pixCode": PIX, "amountBrl": 20, "expiresAt": "2099-01-01T00:00:00Z"}
         for url, ok in (("https://resources.eulen.app/qr/pix/x", True), ("https://tappixpay.com/qr/x", False)):
             with mock.patch.object(t, "decide", return_value={"decision": "ok"}), \
                     mock.patch.object(t, "api", return_value={**base, "pixQrCode": url}):
                 self.assertEqual("qrUrl" in self.buy("20", "--allow-duplicate"), ok)
+
+    def test_single_message_keeps_pix_code_intact(self):
+        m = self.run_("buy", "--amount", "20", "--customer", "Marcos 1234", "--description", "*camiseta* `x`\nPIX", "--approved")["customerMessage"]
+        self.assertIn(f"\n```\n{PIX}\n```\n", m); self.assertEqual(m.count("```"), 2)
+        self.assertTrue(m.startswith("Oi, Marcos! ")); self.assertIn("**camiseta x PIX**: R$ 20,00", m)
+
+    def test_pix_checksum(self):
+        real = "00020101021226860014br.gov.bcb.pix2564qrcode.finservices.com.br/qr/v2/09C07920253E9C357E463E81C082A4AC5204000053039865802BR5914MAG GROUP LTDA6009SAO PAULO62070503***6304"
+        self.assertEqual(t.pix_crc(real), "44A8")
+        with self.assertRaises(t.Erro):
+            t.customer_message({"orderId": OID, "pixCode": PIX.replace("***", "*")}, "Ana", "x")
 
     def test_short_id_refused(self):
         self.assertEqual(self.run_("order", "01a26112")["error"], "id_invalido")

@@ -321,6 +321,37 @@ def order_view(o):
     return v
 
 
+def pix_crc(text):
+    """CRC16 do padrao Pix (BR Code), calculado sobre tudo antes dos 4 ultimos caracteres."""
+    c = 0xFFFF
+    for b in text.encode():
+        c ^= b << 8
+        for _ in range(8):
+            c = ((c << 1) ^ 0x1021 if c & 0x8000 else c << 1) & 0xFFFF
+    return f"{c:04X}"
+
+
+def customer_message(o, customer, description):
+    """Mensagem unica para encaminhar. O codigo vai em bloco: fora dele o WhatsApp come os asteriscos."""
+    pix = o["pixCode"]
+    if pix[-8:-4] != "6304" or pix_crc(pix[:-4]) != pix[-4:].upper() or "`" in pix or "\n" in pix:
+        raise Erro("pix_invalido", f"A ordem {o.get('orderId')} veio com codigo Pix invalido. Nao envie ao cliente.")
+    v = order_view(o)
+    limpo = lambda s: re.sub(r"\s+", " ", re.sub(r"[*_~`<>\[\]]", "", s)).strip()
+    nome = re.sub(r"\s*\d+$", "", limpo(customer))
+    valor = f"{dec(v['amountBrl']):,.2f}".replace(",", "x").replace(".", ",").replace("x", ".")
+    linhas = [f"Oi, {nome}! Segue o Pix da sua compra:" if nome else "Oi! Segue o Pix da sua compra:", "",
+              f"**{limpo(description)}**: R$ {valor}", f"Pedido {v['idShort']}-{v['ref']}",
+              f"Válido até {v['expiresAtBrasilia']}", "", "**Pix copia e cola:**", "```", pix, "```"]
+    qr = str(o.get("pixQrCode") or "")
+    if qr.startswith(QR_URL):
+        linhas += ["", f"QR Code: {qr}"]
+    linhas += ["", "**Pague de uma conta no seu próprio nome.** Pix enviado da conta de outra pessoa é recusado. "
+               "O Pix é processado por um parceiro da Tappix Pay, então o recebedor pode aparecer com nome "
+               "diferente do nosso. Confira o valor antes de confirmar."]
+    return "\n".join(linhas)
+
+
 def get_order(oid):
     if not UUID_RE.fullmatch(oid):
         raise Erro("id_invalido", "Use o orderId completo; o idShort pode se repetir.")
@@ -489,7 +520,8 @@ def cmd_buy(a):
         o = {**o, **{k: v for k, v in get_order(o["orderId"]).items() if v is not None}}
     if not o.get("pixCode"):
         raise Erro("sem_pix", f"Ordem {o['orderId']} criada sem codigo Pix. Consulte de novo antes de enviar.")
-    v = {**order_view(o), "decision": "ok", "customer": a.customer, "description": a.description}
+    v = {**order_view(o), "decision": "ok", "customer": a.customer, "description": a.description,
+         "customerMessage": customer_message(o, a.customer, a.description)}
     qr = str(o.get("pixQrCode") or "")
     m = re.fullmatch(r"(?:data:image/png;base64,)?(iVBOR[A-Za-z0-9+/=]+)", qr)
     if m:
@@ -502,7 +534,12 @@ def cmd_buy(a):
 
 
 def cmd_order(a):
-    return order_view(get_order(a.id))
+    o = get_order(a.id)
+    v = order_view(o)
+    r = next((r for r in ledger() if r["orderId"] == a.id), None)
+    if r and o.get("pixCode") and o.get("status") in ABERTAS and parse_dt(o["expiresAt"]) > datetime.now(timezone.utc):
+        v["customerMessage"] = customer_message(o, r["customer"], r["description"])
+    return v
 
 
 def cmd_wait(a):

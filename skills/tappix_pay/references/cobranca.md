@@ -21,7 +21,12 @@ O lojista encaminha para você o print do produto, ou informa o preço ou uma co
 
 3. **Aprovar.** Mostre: "Cobrar R$ 129,90 de Ana 4821 por Tênis X?" e espere o sim.
 4. **Criar.** `buy --amount 129.90 --customer "Ana 4821" --description "Tênis X" --approved`. O CPF/CNPJ vai pela entrada padrão, com `--document-stdin`. Se o lojista informar o nome completo do pagador, inclua `--payer-name`.
-5. **Entregar.** Use a mensagem "Cobrança", com `pixCode`, `idShort`, `ref`, valor e `expiresAtBrasilia`. Envie o código Pix sozinho em outra mensagem, para facilitar a cópia. Se vier `qrFile`, envie a imagem também; se vier `qrUrl`, envie o link como "Ver QR Code". Não use outros sites para gerar QR Code.
+5. **Entregar em uma única mensagem.** Envie o `customerMessage` **exatamente como veio**, sozinho, em uma mensagem só, para o lojista encaminhar com um toque.
+   - Não escreva nada antes nem depois dele na mesma mensagem, não divida e não transforme o link em cartão separado.
+   - Não reescreva o código Pix e mantenha-o no bloco de código. Fora do bloco, o WhatsApp apaga os `***` e o banco recusa o código.
+   - Se vier `qrFile`, envie a imagem em seguida. Não use outros sites para gerar QR Code.
+   - Só depois, em **outra** mensagem, fale com o lojista: "Pronto! Encaminhe a mensagem acima para [cliente]." Avisos de teste também vão aqui, nunca na mensagem do cliente.
+   - Para reenviar uma cobrança aberta, rode `order <orderId>` e use o `customerMessage`.
 6. **Acompanhar.** Ligue a verificação em segundo plano descrita em `pedidos.md`. Diga ao lojista: "Vou acompanhar e te aviso quando [cliente] pagar." Só prometa isso se a verificação estiver mesmo ligada.
 
 Se o cliente disser que pagou e a ordem não estiver `confirmed`, diga ao lojista para esperar e, depois do vencimento, falar com o suporte. Não libere a mercadoria.
