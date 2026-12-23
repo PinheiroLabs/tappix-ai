@@ -19,6 +19,9 @@ Envie o texto abaixo. Se o lojista pedir ajuda sobre um comando (`/ajuda receber
 > **/cadastrar**: conecta sua conta Tappix
 > **/limite**: quanto você ainda pode cobrar hoje
 > **/carteira**: onde você recebe
+> **/configurar**: por quanto tempo os pedidos ficam na lista
+> **/limpar finalizados**: tira da lista, sem apagar
+> **/apagar**: ⛔ apaga vendas antigas de vez, com confirmação
 > **/atualizar**: busca novidades
 >
 > Não precisa decorar: pode pedir do seu jeito, como *"gera um Pix de 50 para a Ana"*.

@@ -194,6 +194,43 @@ class Tests(Base):
         self.buy("20"); self.s.orders[OID]["status"] = "confirmed"; self.run_("orders")
         self.assertEqual(len(self.run_("sync")["paid"]), 1)
 
+    def seed(self):
+        def iso(days): return (datetime.now(timezone.utc) - timedelta(days=days)).strftime("%Y-%m-%dT%H:%M:%SZ")
+        def row(n, st, days, fin=None, **k):
+            i = str(uuid.UUID(int=n))
+            self.s.orders[i] = {"id": i, "type": "buy", "channel": "saas", "status": st, "amountBrl": 10, "payoutBrl": 9, "createdAt": iso(days), "expiresAt": iso(days)}
+            return {"localId": str(n), "orderId": i, "status": st, "customer": f"C{n}", "description": "x", "amountBrl": "10", "withDocument": False,
+                    "createdAt": iso(days), "expiresAt": iso(days), "notified": True, "finishedAt": iso(fin) if fin is not None else None, **k}
+        with t.editing() as rows:
+            rows += [row(1, "confirmed", 100, 99), row(2, "expired", 90), row(3, "confirmed", 80), row(4, "blocked", 80),
+                     row(5, "confirmed", 20, 3), row(6, "confirmed", 20, 10), row(7, "expired", 1), row(8, "expired", 4)]
+
+    def names(self, group, *x):
+        return [o["customer"] for o in self.run_("orders", *x)[group]["orders"]]
+
+    def test_list_retention_and_clear(self):
+        self.seed()
+        self.assertEqual(self.names("finalizado"), ["C5"])  # conta da finalizacao, nao da criacao
+        self.assertEqual(self.names("vencido"), ["C7"]); self.assertEqual(self.names("pago"), ["C3"])
+        self.run_("config", "--finished-days", "15"); self.assertEqual(self.names("finalizado"), ["C5", "C6"])
+        self.assertEqual(self.run_("config", "--expired-days", "0")["error"], "periodo")
+        self.run_("clear", "finalizados"); self.assertEqual(self.names("finalizado"), [])
+        self.assertEqual(self.names("finalizado", "--days", "30"), ["C5", "C6"]); self.assertEqual(len(t.ledger()), 8)
+
+    def test_purge(self):
+        self.seed()
+        self.assertEqual(self.run_("purge", "--older-than-days", "5")["error"], "periodo")
+        r = self.run_("purge", "--older-than-days", "60")
+        self.assertEqual((r["deleted"], r["count"], r["keptOpen"], r["confirmPhrase"]), (False, 2, 2, "APAGAR 2"))
+        self.assertEqual(self.run_("purge", "--older-than-days", "60", "--confirm", "sim")["error"], "confirmacao_errada")
+        self.assertEqual(len(t.ledger()), 8); self.assertEqual(self.run_("report", "--days", "200")["sales"]["paidCount"], 4)
+        self.assertEqual(self.run_("export", "--older-than-days", "60")["count"], 2)
+        self.assertTrue(self.run_("purge", "--older-than-days", "60", "--confirm", "apagar 2")["deleted"])
+        self.assertEqual(sorted(r["customer"] for r in t.ledger()), ["C3", "C4", "C5", "C6", "C7", "C8"])
+        rep = self.run_("report", "--days", "200")
+        self.assertEqual(rep["sales"]["paidCount"], 3); self.assertIsNone(rep["grossChangePct"])
+        self.run_("orders", "--days", "90"); self.assertEqual(len(t.ledger()), 6)  # a API nao traz de volta
+
     def test_uncertain_order_is_recovered(self):
         self.s.fail = True; self.buy("30")
         r = self.run_("orders")

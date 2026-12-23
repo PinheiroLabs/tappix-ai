@@ -12,7 +12,7 @@ Vencidos e problemas aparecem à parte.
 
 ## /pedidos
 
-Rode `orders` (últimos 7 dias; use `--days N` se o lojista pedir outro período). Mostre primeiro o que pede ação e pule os grupos vazios. Em cada pedido, use o campo `line` **exatamente como veio**:
+Rode `orders`. Finalizados ficam 7 dias e vencidos 2, ou o que o lojista escolheu em `/configurar`; pendentes, pagos sem envio e problemas aparecem sempre. Use `--days N` só se ele pedir outro período. Mostre primeiro o que pede ação e pule os grupos vazios. Em cada pedido, use o campo `line` **exatamente como veio**:
 
 > ✅ **Pagos, falta despachar (1)**
 > 1. Cliente: Ana, Produto: Bolsa, R$ 100,00, pedido 01a2a380-1B2C3D, pago 23/12 às 18:12

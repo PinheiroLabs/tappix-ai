@@ -7,6 +7,7 @@ alteracao de carteira, e isso e proposital.
 import argparse
 import base64
 import contextlib
+import csv
 import fcntl
 import hashlib
 import json
@@ -135,6 +136,24 @@ def editing():
         rows = ledger()
         yield rows
         private_write(HOME / "vendas.json", json.dumps(rows, ensure_ascii=False, indent=1).encode())
+
+
+PADRAO = {"finishedDays": 7, "expiredDays": 2, "finishedHiddenAt": None, "expiredHiddenAt": None, "historyFrom": None}
+
+
+def settings():
+    p = HOME / "configuracoes.json"
+    return {**PADRAO, **(json.loads(p.read_text()) if p.exists() else {})}
+
+
+def save_settings(**kw):
+    c = {**settings(), **kw}
+    private_write(HOME / "configuracoes.json", json.dumps(c, indent=1).encode())
+    return c
+
+
+def day(s):
+    return parse_dt(s).astimezone(BRT).date()
 
 
 def update_ledger(order_id, **kw):
@@ -650,6 +669,7 @@ def refresh(days):
     today = datetime.now(BRT).date()
     api_orders = {o["id"]: o for o in list_orders(today - timedelta(days=days), today + timedelta(days=1))
                   if o.get("type") == "buy" and o.get("channel") == "saas"}
+    corte = settings()["historyFrom"]
     antigas = [r["orderId"] for r in ledger() if r["status"] in ABERTAS and r["orderId"] not in api_orders]
     avulsas = {i: api("GET", "/orders/" + i).get("status") for i in antigas}
     with editing() as rows:
@@ -670,7 +690,7 @@ def refresh(days):
             if pago:
                 r["paidAt"] = pago
         for i, o in api_orders.items():
-            if i not in conhecidas:
+            if i not in conhecidas and not (corte and day(o["createdAt"]).isoformat() < corte):
                 rows.append({"localId": str(uuid.uuid4()), "orderId": i, "status": o["status"], "customer": "Sem nome",
                              "description": "Sem descrição", "amountBrl": str(o["amountBrl"]), "withDocument": True,
                              "createdAt": o["createdAt"], "expiresAt": o.get("expiresAt"),
@@ -709,11 +729,16 @@ def with_links(r, rows):
 
 def cmd_orders(a):
     """/pedidos: pendente, pago (falta despachar) e finalizado; vencidas e problemas a parte."""
-    if not 1 <= a.days <= 90:
+    if a.days is not None and not 1 <= a.days <= 90:
         raise Erro("periodo", "Use de 1 a 90 dias.")
-    corte = datetime.now(timezone.utc) - timedelta(days=a.days)
+    c, now = settings(), datetime.now(timezone.utc)
+
+    def fora(quando, dias, escondido):
+        """Com --days o lojista pediu para ver tudo do periodo, inclusive o que limpou."""
+        q = parse_dt(quando)
+        return q < now - timedelta(days=a.days or dias) or bool(not a.days and escondido and q <= parse_dt(escondido))
     g = {"pendente": [], "pago": [], "finalizado": [], "vencido": [], "problema": []}
-    rows = refresh(a.days)
+    rows = refresh(max(a.days or 0, 7))
     trocadas = {r["replaces"] for r in rows if r.get("replaces") and r["status"] != "unknown"}
     for r in sorted(rows, key=lambda r: parse_dt(r["createdAt"])):
         st = r["status"]
@@ -722,7 +747,9 @@ def cmd_orders(a):
         # Pendentes, pagos sem despacho e problemas aparecem sempre; o resto respeita o periodo.
         if k in ("pendente", "vencido") and r["orderId"] in trocadas:
             continue
-        if k in ("finalizado", "vencido") and parse_dt(r["createdAt"]) < corte:
+        if k == "finalizado" and fora(r["finishedAt"], c["finishedDays"], c["finishedHiddenAt"]):
+            continue
+        if k == "vencido" and fora(r.get("expiresAt") or r["createdAt"], c["expiredDays"], c["expiredHiddenAt"]):
             continue
         g[k].append(r)
     abertas = [r for r in rows if r["status"] in ABERTAS]
@@ -759,6 +786,71 @@ def cmd_sync(a):
         if abertas:
             out["nextCheckMinutes"] = next_check(abertas)
     return out
+
+
+def cmd_config(a):
+    """/configurar: por quanto tempo finalizados e vencidos ficam na lista."""
+    novo = {k: v for k, v in (("finishedDays", a.finished_days), ("expiredDays", a.expired_days)) if v is not None}
+    if any(not 1 <= v <= 90 for v in novo.values()):
+        raise Erro("periodo", "Use de 1 a 90 dias.")
+    c = save_settings(**novo) if novo else settings()
+    return {k: c[k] for k in ("finishedDays", "expiredDays", "historyFrom")}
+
+
+def cmd_clear(a):
+    """/limpar: so esconde da lista. O registro e o relatorio nao mudam."""
+    now = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    save_settings(**{"finishedHiddenAt" if a.group == "finalizados" else "expiredHiddenAt": now})
+    return {"ok": True, "hidden": a.group, "deleted": 0}
+
+
+def old_rows(rows, days):
+    """Linhas que podem ser apagadas: antigas e encerradas. Pendente, pago sem envio e problema nunca entram."""
+    if not 30 <= days <= 3650:
+        raise Erro("periodo", "So e possivel apagar vendas com 30 dias ou mais.")
+    corte = datetime.now(BRT).date() - timedelta(days=days)
+    velhas = [r for r in rows if day(r["createdAt"]) < corte]
+    apaga = [r for r in velhas if r["status"] in ("expired", "cancelled")
+             or (r["status"] == "confirmed" and r.get("finishedAt"))]
+    return corte, apaga, len(velhas) - len(apaga)
+
+
+def cmd_purge(a):
+    """/apagar: zona de perigo. Sem --confirm, so mostra o que seria apagado."""
+    with editing() as rows:
+        corte, apaga, ficam = old_rows(rows, a.older_than_days)
+        frase = f"APAGAR {len(apaga)}"
+        out = {"before": corte.strftime("%d/%m/%Y"), "count": len(apaga), "keptOpen": ficam,
+               "paidTotalBrl": sum((dec(r["amountBrl"]) for r in apaga if r["status"] == "confirmed"), Decimal(0))}
+        if a.confirm is None:
+            return {**out, "deleted": False, "confirmPhrase": frase}
+        if a.confirm.strip().upper() != frase:
+            raise Erro("confirmacao_errada", f"A frase precisa ser exatamente: {frase}")
+        # O corte vem antes: sem ele, a API traria as vendas de volta ao relatorio.
+        save_settings(historyFrom=max(corte.isoformat(), settings()["historyFrom"] or ""))
+        ids = {r["localId"] for r in apaga}
+        rows[:] = [r for r in rows if r["localId"] not in ids]
+        return {**out, "deleted": True}
+
+
+def cmd_export(a):
+    """Copia em CSV, para guardar antes de apagar."""
+    rows = ledger()
+    if a.older_than_days is not None:
+        rows = old_rows(rows, a.older_than_days)[1]
+    p = HOME / f"vendas-{datetime.now(BRT):%Y%m%d-%H%M%S}.csv"
+    seguro = lambda v: "'" + v if v[:1] in ("=", "+", "-", "@") else v  # evita formula ao abrir na planilha
+    private_write(p, b"")
+    with open(p, "w", newline="", encoding="utf-8-sig") as f:
+        w = csv.writer(f, delimiter=";")
+        w.writerow(["criado", "cliente", "telefone", "produto", "valor", "status", "pago", "finalizado", "envio", "pedido"])
+        for r in sorted(rows, key=lambda r: parse_dt(r["createdAt"])):
+            nome, fone = split_customer(r["customer"])
+            w.writerow([brt(r["createdAt"])[:16], seguro(nome), seguro(fone or ""), seguro(r["description"]),
+                        str(r["amountBrl"]).replace(".", ","), r["status"], brt(r["paidAt"])[:16] if r.get("paidAt") else "",
+                        brt(r["finishedAt"])[:16] if r.get("finishedAt") else "",
+                        seguro(" ".join(x for x in (r.get("carrier"), r.get("tracking")) if x)), r["orderId"] or ""])
+    return {"file": str(p), "count": len(rows)}
 
 
 def cmd_finish(a):
@@ -800,8 +892,10 @@ def buckets(orders, by):
     return dict(sorted(out.items()))
 
 
-def report(orders, sales, days, today):
+def report(orders, sales, days, today, history_from=None):
     """sales: {orderId: linha do registro local}. Venda = compra do canal saas (API) ou do registro local."""
+    if history_from:  # vendas apagadas pelo lojista: a API ainda as devolve, mas ficam fora
+        orders = [o for o in orders if o["id"] in sales or day(o["createdAt"]).isoformat() >= history_from]
     ini, prev = today - timedelta(days=days - 1), today - timedelta(days=2 * days - 1)
 
     def between(a, b, known):
@@ -815,7 +909,8 @@ def report(orders, sales, days, today):
             prod[n] = prod.get(n, Decimal(0)) + dec(o["amountBrl"])
     other = summary(between(ini, today, False))
     return {"period": [ini.isoformat(), today.isoformat()], "sales": s, "previousPeriod": sp,
-            "grossChangePct": pct(s["grossBrl"], sp["grossBrl"]),
+            "grossChangePct": None if history_from and prev.isoformat() < history_from else pct(s["grossBrl"], sp["grossBrl"]),
+            "historyFrom": history_from,
             "byDay": buckets(cur, "dia"), "byWeek": buckets(cur, "semana"),
             "byMonth": buckets(cur, "mes"), "byQuarter": buckets(cur, "trimestre"),
             "byProduct": dict(sorted(prod.items(), key=lambda x: -x[1])),
@@ -829,7 +924,8 @@ def cmd_report(a):
     today = datetime.now(BRT).date()
     # Um dia de folga em cada ponta: a API pode filtrar em UTC; o corte exato e local.
     orders = list_orders(today - timedelta(days=2 * a.days), today + timedelta(days=1))
-    return report(orders, {r["orderId"]: r for r in ledger() if r["orderId"]}, a.days, today)
+    return report(orders, {r["orderId"]: r for r in ledger() if r["orderId"]}, a.days, today,
+                  settings()["historyFrom"])
 
 
 def main(argv=None):
@@ -856,8 +952,13 @@ def main(argv=None):
     add("wait", cmd_wait, ("id", {}), ("--max-seconds", {"type": int, "default": 100}),
         ("--interval", {"type": int, "default": 10}))
     add("resend", cmd_resend, ("id", {}), ("--document-stdin", flag), ("--payer-name", {}))
-    add("orders", cmd_orders, ("--days", {"type": int, "default": 7}))
+    add("orders", cmd_orders, ("--days", {"type": int}))
     add("sync", cmd_sync)
+    dias = {"type": int}
+    add("config", cmd_config, ("--finished-days", dias), ("--expired-days", dias))
+    add("clear", cmd_clear, ("group", {"choices": ["finalizados", "vencidos"]}))
+    add("purge", cmd_purge, ("--older-than-days", {**dias, "required": True}), ("--confirm", {}))
+    add("export", cmd_export, ("--older-than-days", dias))
     add("finish", cmd_finish, ("id", {}), ("--carrier", {}), ("--tracking", {}), ("--undo", flag))
     add("report", cmd_report, ("--days", {"type": int, "required": True}))
     a = p.parse_args(argv)
