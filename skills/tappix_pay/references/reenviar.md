@@ -15,4 +15,5 @@ Serve para quando o cliente perdeu a mensagem, não pagou a tempo ou pediu o Pix
 | `nao_gerada` | Não deu para criar a nova | Siga a tabela de `decision` em `cobranca.md`. Com `precisa_documento`, peça o CPF/CNPJ de novo, porque ele não fica guardado, e repita com `--document-stdin` |
 
 3. **Entregue** como em `cobranca.md`: as duas mensagens separadas, sem mudar nada, e depois uma terceira só para o lojista.
-4. **Acompanhe** com a verificação de `pedidos.md`.
+4. Se o cliente for "não informado", pergunte ao lojista de quem é o pedido, só para ele saber a quem encaminhar. A mensagem já sai sem nome.
+5. **Acompanhe** com a verificação de `pedidos.md`.

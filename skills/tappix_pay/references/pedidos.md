@@ -23,12 +23,18 @@ Rode `orders`. Finalizados ficam 7 dias e vencidos 2, ou o que o lojista escolhe
 > 📦 **Finalizados (1)**
 > 3. Cliente: Tiago, Produto: Boné, R$ 60,00, pedido 01a2a390-4E5F6A, pago 23/12 às 10:02, finalizado 23/12 às 15:30, Correios AA123456789BR
 >
-> Para marcar um envio, escreva **/despachar Ana**.
+> ⏰ **Vencidos (1)**
+> 4. Cliente: Mateus, Produto: Boné, R$ 45,00, pedido 01a2a3a1-7C8D9E, venceu sem pagamento
+>
+> Para mandar outro Pix, escreva **/reenviar 4** ou **/reenviar Mateus**.
+> Para marcar um envio, escreva **/despachar 1** ou **/despachar Ana**.
 
 Aceite filtros: `/pedidos pendentes`, `/pedidos pagos`, `/pedidos finalizados` ou `/pedidos Ana`. O comando é o mesmo; mostre só a parte pedida.
 
 - `overdue: true`: diga "venceu, aguardando confirmação".
-- `vencido`: mostre só a quantidade e ofereça o `/reenviar`.
+- `vencido`: liste com o `line`, como os outros grupos. Se houver mais de 5, mostre os 5 mais recentes e diga quantos faltam.
+- **Numere em sequência**, sem recomeçar em cada grupo, e aceite o número no lugar do nome: `/reenviar 4`, `/despachar 1`. O número vale para a última lista enviada; na dúvida, confirme o pedido antes de agir.
+- Nunca peça um nome que não está na lista. Para "Cliente: não informado", ofereça só o número.
 - `stillPayable`: o cliente pagou um código, mas o outro da mesma venda ainda está aberto. Diga ao lojista: "[cliente] já pagou. Avise para não pagar o outro código."
 - `doublePaidWith`: os dois códigos da mesma venda foram pagos. Avise com destaque que o cliente pagou em dobro e que o lojista precisa combinar a devolução.
 - `problema`: mostre sempre, no topo, e oriente a falar com o suporte. Não libere a mercadoria.
