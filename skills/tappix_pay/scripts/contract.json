@@ -13,7 +13,10 @@
   "buy_fields": {
     "amount": "amountBrl",
     "payer_document": "cpfCnpj",
-    "payer_name": "nomeCompleto"
+    "payer_name": "nomeCompleto",
+    "description": "description",
+    "customer_name": "customerName",
+    "customer_phone": "customerPhone"
   },
   "buy_extra": {
     "toAsset": "depix",

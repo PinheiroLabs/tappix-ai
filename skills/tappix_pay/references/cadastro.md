@@ -29,6 +29,7 @@ Se o lojista disser que já enviou ou que a Tappix respondeu, mas não colar o c
 >
 > Para fazer a primeira cobrança, me mande a foto do produto com o preço ou escreva **/pagar**. Para ver tudo o que eu faço, escreva **/ajuda**.
 
-7. **Conferir a carteira.** Mostre a carteira mascarada e peça para o lojista confirmar que é a dele.
+7. **Recuperar pedidos.** Rode `orders`. Se vierem pedidos de antes, diga: "Encontrei seus pedidos anteriores. Para ver, escreva **/pedidos**." Se não vier nada, não comente.
+8. **Conferir a carteira.** Mostre a carteira mascarada e peça para o lojista confirmar que é a dele.
 
 Se o código de acesso vazar, oriente a pedir o cancelamento ao suporte e refazer o cadastro.

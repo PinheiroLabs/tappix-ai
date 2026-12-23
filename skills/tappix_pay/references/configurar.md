@@ -25,7 +25,7 @@ Apaga vendas antigas de vez e as tira do relatório. **Não tem volta.** Só fa�
 
 > ⛔ **Zona de perigo: apagar vendas**
 > Vou apagar **312 pedidos** criados antes de 23/12/2021, com R$ 48.200,00 em vendas pagas.
-> Eles somem da lista e do relatório, e **não dá para desfazer**. As ordens continuam registradas na Tappix.
+> Eles somem da lista e do relatório deste Muse, e **não dá para desfazer** aqui. As ordens, com cliente e produto, continuam registradas na Tappix e podem voltar se a skill for instalada de novo.
 >
 > Antes, quer uma cópia em planilha? Escreva **exportar**.
 > Para apagar, escreva exatamente: **APAGAR 312**

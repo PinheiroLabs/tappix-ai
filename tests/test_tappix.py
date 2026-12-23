@@ -40,10 +40,22 @@ class API(BaseHTTPRequestHandler):
             S.orders[oid] = {"id": oid, "type": "buy", "channel": "saas", "status": "pending", "payoutBrl": 1,
                              "amountBrl": S.posts[-1]["amountBrl"], "createdAt": t.datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.5Z"),
                              "expiresAt": "2099-01-01T00:00:00Z"}
+            if S.new_api: S.orders[oid].update({k: S.posts[-1][k] for k in ("description", "customerName", "customerPhone") if k in S.posts[-1]})
             if S.fail: return self.reply({}, 502)
             exp = (datetime.now(timezone.utc) + timedelta(minutes=20)).strftime("%Y-%m-%dT%H:%M:%S.123456Z")
             return self.reply({"orderId": oid, "status": "pending", "pixCode": PIX, "pixQrCode": "string",
                                "amountBrl": f"{S.posts[-1]['amountBrl']:.2f}", "expiresAt": exp}, 201)
+        if self.command == "PATCH":
+            S.patches.append((path, json.loads(body)))
+            if S.new_api is not True: return self.reply({}, S.new_api or 404)
+            _, _, oid, what = path.split("/"); o, b = S.orders[oid], S.patches[-1][1]
+            if what == "details": o.update(b)
+            elif not b["fulfilled"]: [o.pop(k, None) for k in ("fulfilledAt", "carrier", "trackingCode")]
+            elif o["status"] != "confirmed": return self.reply({"message": "ORDER_NOT_PAID"}, 409)
+            else: o.update({"fulfilledAt": "2026-12-23T16:30:00Z", **{k: v for k, v in b.items() if k != "fulfilled"}})
+            return self.reply({**o, "orderId": oid})
+        if path == "/orders" and S.short_ids:
+            return self.reply({"orders": [{**o, "id": i[:8]} for i, o in S.orders.items()], "pagination": {"page": 0, "limit": 100, "total": len(S.orders)}})
         if path == "/orders":
             return self.reply({"data": list(S.orders.values()), "pagination": {"limit": 100, "offset": 0, "total": len(S.orders)}})
         if path == "/orders/" + OID:
@@ -52,7 +64,7 @@ class API(BaseHTTPRequestHandler):
         if path[8:] in S.orders:
             return self.reply({**S.orders[path[8:]], "orderId": path[8:]})
         self.reply({}, 404)
-    do_GET = do_POST = handle_any
+    do_GET = do_POST = do_PATCH = handle_any
 
 
 class Base(unittest.TestCase):
@@ -62,6 +74,7 @@ class Base(unittest.TestCase):
         self.s = HTTPServer(("127.0.0.1", 0), API)
         self.s.tmp, self.s.posts, self.s.fail, self.s.orders = self.tmp, [], False, {}
         self.s.unix = False
+        self.s.new_api, self.s.short_ids, self.s.patches = False, False, []
         self.s.features = {"buyEnabled": True, "maintenanceMode": False}
         self.s.status = {"commerceEnabled": True, "dailyUsed": 0, "dailyLimit": 6000.0, "partnerFees": [
             {"asset": "DEPIX", "kycLimitNoKyc": 100.0, "kycLimitWithKyc": 6000.0}]}
@@ -231,6 +244,44 @@ class Tests(Base):
         self.assertEqual(rep["sales"]["paidCount"], 3); self.assertIsNone(rep["grossChangePct"])
         self.run_("orders", "--days", "90"); self.assertEqual(len(t.ledger()), 6)  # a API nao traz de volta
 
+    def test_history_is_restored_on_new_install(self):
+        self.s.new_api = True
+        self.buy("20", customer="Marcos 1234"); self.s.orders[OID].update(status="confirmed", confirmedAt="2026-12-23T16:10:00Z")
+        self.assertEqual({k: self.s.posts[0][k] for k in ("description", "customerName", "customerPhone")},
+                         {"description": "Tenis", "customerName": "Marcos", "customerPhone": "1234"})
+        self.assertNotIn("savedOnlyHere", self.run_("finish", OID, "--carrier", "Sedex", "--tracking", "BR1"))
+        (t.HOME / "vendas.json").unlink()
+        line = self.run_("orders", "--days", "90")["finalizado"]["orders"][0]["line"]
+        self.assertIn("Cliente: Marcos, Telefone: 1234, Produto: Tenis", line); self.assertIn("Sedex BR1", line)
+        self.assertEqual(self.run_("report", "--days", "7")["byProduct"], {"Tenis": 20.0})
+        self.run_("finish", OID, "--undo"); self.assertNotIn("fulfilledAt", self.s.orders[OID])
+        self.assertEqual(self.count(), {"pago": 1})
+
+    def test_local_changes_are_sent_later(self):
+        for code in (404, 403):  # endpoint ainda nao publicado, apiKey sem o escopo
+            self.s.new_api = code; self.s.orders.clear(); self.s.posts.clear(); (t.HOME / "vendas.json").unlink(missing_ok=True)
+            self.buy("20", customer="Marcos 1234"); self.s.orders[OID]["status"] = "confirmed"
+            self.assertIn("savedOnlyHere", self.run_("finish", OID, "--tracking", "BR1"))
+            self.assertEqual(self.count(), {"finalizado": 1})
+            self.s.new_api = True; self.run_("orders")
+            self.assertEqual((self.s.orders[OID]["customerName"], self.s.orders[OID]["trackingCode"]), ("Marcos", "BR1"))
+            n = len(self.s.patches); self.run_("orders"); self.assertEqual(len(self.s.patches), n)
+
+    def test_changes_made_elsewhere_win(self):
+        self.s.new_api = True; self.buy("20"); o = self.s.orders[OID]; o["status"] = "confirmed"
+        o.update(customerName="Ana Lima", fulfilledAt="2026-12-23T16:30:00Z")
+        self.assertEqual(self.count(), {"finalizado": 1}); self.assertEqual(t.ledger()[0]["customer"], "Ana Lima")
+        del o["fulfilledAt"]; self.assertEqual(self.count(), {"pago": 1})
+
+    def test_truncated_ids_are_refused(self):
+        self.buy("20"); self.s.short_ids = True
+        self.assertEqual(self.run_("orders")["error"], "lista_incompativel")
+
+    def test_detail_limits(self):
+        f = t.detail_fields("J" * 100 + " +(11) 99999-1234 5678 9999", "a\x00b\n" + "x" * 300)
+        self.assertEqual((len(f["customerName"]), len(f["description"])), (80, 255)); self.assertLessEqual(len(f["customerPhone"]), 20)
+        self.assertTrue(f["description"].startswith("a b x")); self.assertEqual(t.detail_fields("Sem nome", "Sem descrição"), {})
+
     def test_uncertain_order_is_recovered(self):
         self.s.fail = True; self.buy("30")
         r = self.run_("orders")
@@ -382,6 +433,8 @@ class Pure(unittest.TestCase):
     def test_no_sell_or_withdraw(self):
         src = Path(t.__file__).read_text()
         self.assertNotIn("/orders/sell", src); self.assertEqual(sorted(re.findall(r'api\("POST", "([^"]+)', src)), ["/orders/buy", "/orders/buy/quote"])
+        self.assertEqual(sorted(re.findall(r'api\("PATCH", f"/orders/\{[^}]+\}/(\w+)"', src)), ["details", "fulfillments"])
+        self.assertEqual(src.count('"PATCH"'), 2)
 
     def test_report(self):
         def o(i, day, v, st="confirmed", ty="buy"):

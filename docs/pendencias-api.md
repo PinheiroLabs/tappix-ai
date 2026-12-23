@@ -22,4 +22,6 @@ O contrato (`contract.json`) segue o OpenAPI 1.0: assinatura ECDSA P-256 em Base
 
 1. Idempotência em `POST /orders/buy`, para uma queda de rede não gerar duas cobranças.
 2. Emissão da apiKey: conferir que o pedido veio do telefone ou e-mail cadastrado. Quando `/cadastrar` for automático, trocar por confirmação no app.
-3. Referência externa na ordem e webhook de pagamento.
+3. Webhook de pagamento e cancelamento de ordem pendente.
+4. Listagem: devolver o UUID completo em `id` e manter `payoutBrl`, usado no valor líquido do relatório.
+5. `PATCH /fulfillments` repetido não deveria mudar `fulfilledAt`.

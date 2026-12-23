@@ -275,7 +275,7 @@ def api(method, path, query=None, body=None):
             return json.loads(r.read(), parse_float=Decimal)
     except urllib.error.HTTPError as e:
         nomes = {401: "credencial_recusada", 403: "sem_permissao", 404: "nao_encontrado",
-                 429: "muitas_requisicoes"}
+                 409: "conflito", 429: "muitas_requisicoes"}
         padrao = "erro_api" if e.code >= 500 or e.code == 408 else "requisicao_recusada"
         raise Erro(nomes.get(e.code, padrao), f"A API respondeu HTTP {e.code}.",
                    api_detail(e, [(HOME / "api_key").read_text().strip()]))
@@ -415,12 +415,30 @@ def get_order(oid):
     return o
 
 
+def detail_fields(customer, description):
+    """Cliente e produto no formato da API, dentro dos limites dela."""
+    f = contract()["buy_fields"]
+    limpo = lambda s, n: re.sub(r"\s+", " ", re.sub(r"[\x00-\x1f\x7f]", " ", s)).strip()[:n].strip()
+    nome, fone = split_customer(customer)
+    fone = re.sub(r"[^0-9 +()-]", "", fone or "")
+    if len(fone) > 20:
+        fone = re.sub(r"\D", "", fone)[-20:]
+    out = {f["description"]: "" if description == "Sem descrição" else limpo(description, 255),
+           f["customer_name"]: "" if nome == "Sem nome" else limpo(nome, 80), f["customer_phone"]: fone}
+    return {k: v for k, v in out.items() if v}
+
+
 def list_orders(start, end):
     fmt, seen, offset = contract()["order_date_format"], {}, 0
     while True:
         r = api("GET", "/orders", {"start": start.strftime(fmt), "end": end.strftime(fmt),
                                    "limit": 100, "offset": offset})
-        data, total = r["data"], r["pagination"]["total"]
+        data, total = r["data"] if "data" in r else r.get("orders", []), r["pagination"]["total"]
+        for o in data:
+            o["id"] = o.get("orderId") or o.get("id")
+            if not UUID_RE.fullmatch(str(o["id"])):
+                # Com id de 8 caracteres, ordens criadas no mesmo minuto se confundem.
+                raise Erro("lista_incompativel", "A listagem veio sem o id completo das ordens.")
         novos = [o for o in data if o["id"] not in seen]
         seen.update((o["id"], o) for o in novos)
         if len(seen) >= total:
@@ -548,7 +566,7 @@ def create(a, amount, doc, replaces=None):
     if d["decision"] != "ok":
         return d
     c = contract()
-    body = {**c["buy_extra"], c["buy_fields"]["amount"]: float(amount)}
+    body = {**c["buy_extra"], c["buy_fields"]["amount"]: float(amount), **detail_fields(a.customer, a.description)}
     if doc:
         body[c["buy_fields"]["payer_document"]] = format_document(doc)
         if a.payer_name:
@@ -664,9 +682,48 @@ def cmd_wait(a):
         time.sleep(a.interval)
 
 
+def merge(r, o):
+    """Traz para o registro local o que a Tappix guarda. E o que restaura o historico em um Muse novo."""
+    if o.get("customerName"):
+        r["customer"] = " ".join(x for x in (o["customerName"], o.get("customerPhone")) if x)
+    if o.get("description"):
+        r["description"] = o["description"]
+    r["detailsMissing"] = not (o.get("customerName") or o.get("description"))
+    if r.get("finishPending"):
+        return  # mudanca local ainda nao enviada vale mais
+    if o.get("fulfilledAt"):
+        r.update(finishedAt=o["fulfilledAt"], carrier=o.get("carrier"), tracking=o.get("trackingCode"), finishSynced=True)
+    elif r.get("finishSynced"):  # despacho desfeito em outro lugar
+        r.update(finishedAt=None, carrier=None, tracking=None, finishSynced=False)
+
+
+def send_finish(r):
+    body = {"fulfilled": bool(r.get("finishedAt"))}
+    if body["fulfilled"]:
+        body.update({k: v[:120] for k, v in (("carrier", r.get("carrier")), ("trackingCode", r.get("tracking"))) if v})
+    return api("PATCH", f"/orders/{r['orderId']}/fulfillments", body=body)
+
+
+def push_local(rows):
+    """Envia a Tappix o que so existe aqui. Para no primeiro erro: tenta de novo no proximo /pedidos."""
+    for r in [r for r in rows if r["orderId"] and (r.get("finishPending") or r.get("detailsMissing"))][:20]:
+        try:
+            if r.get("finishPending"):
+                send_finish(r)
+                update_ledger(r["orderId"], finishPending=False, finishSynced=bool(r.get("finishedAt")))
+            campos = detail_fields(r["customer"], r["description"])
+            if r.get("detailsMissing") and campos:
+                api("PATCH", f"/orders/{r['orderId']}/details", body=campos)
+                update_ledger(r["orderId"], detailsMissing=False)
+        except Erro:
+            return
+
+
 def refresh(days):
     """Atualiza o registro local com uma unica listagem da API, em vez de uma consulta por ordem."""
     today = datetime.now(BRT).date()
+    if not (HOME / "vendas.json").exists():
+        days = max(days, 365)  # instalacao nova: recupera o historico
     api_orders = {o["id"]: o for o in list_orders(today - timedelta(days=days), today + timedelta(days=1))
                   if o.get("type") == "buy" and o.get("channel") == "saas"}
     corte = settings()["historyFrom"]
@@ -689,12 +746,15 @@ def refresh(days):
             pago = api_orders.get(r["orderId"], {}).get("confirmedAt")
             if pago:
                 r["paidAt"] = pago
+            if r["orderId"] in api_orders:
+                merge(r, api_orders[r["orderId"]])
         for i, o in api_orders.items():
             if i not in conhecidas and not (corte and day(o["createdAt"]).isoformat() < corte):
                 rows.append({"localId": str(uuid.uuid4()), "orderId": i, "status": o["status"], "customer": "Sem nome",
                              "description": "Sem descrição", "amountBrl": str(o["amountBrl"]), "withDocument": True,
                              "createdAt": o["createdAt"], "expiresAt": o.get("expiresAt"),
                              "paidAt": o.get("confirmedAt"), "notified": o["status"] in FINAL})
+                merge(rows[-1], o)
         return list(rows)
 
 
@@ -739,6 +799,7 @@ def cmd_orders(a):
         return q < now - timedelta(days=a.days or dias) or bool(not a.days and escondido and q <= parse_dt(escondido))
     g = {"pendente": [], "pago": [], "finalizado": [], "vencido": [], "problema": []}
     rows = refresh(max(a.days or 0, 7))
+    push_local(rows)
     trocadas = {r["replaces"] for r in rows if r.get("replaces") and r["status"] != "unknown"}
     for r in sorted(rows, key=lambda r: parse_dt(r["createdAt"])):
         st = r["status"]
@@ -858,20 +919,34 @@ def cmd_finish(a):
     if not any(r["orderId"] == a.id for r in ledger()):
         raise Erro("nao_encontrado", "Pedido fora do registro. Rode orders primeiro.")
     if a.undo:
-        update_ledger(a.id, finishedAt=None, carrier=None, tracking=None)
+        novo = {"finishedAt": None, "carrier": None, "tracking": None}
     else:
         if get_order(a.id).get("status") != "confirmed":
             raise Erro("nao_pago", "Pedido sem pagamento confirmado. Nao libere a mercadoria.")
-        update_ledger(a.id, finishedAt=datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
-                      carrier=a.carrier, tracking=a.tracking, notified=True)
-    return row_view(next(r for r in ledger() if r["orderId"] == a.id))
+        novo = {"finishedAt": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+                "carrier": a.carrier, "tracking": a.tracking, "notified": True}
+    aviso = {}
+    try:
+        send_finish({"orderId": a.id, **novo})
+        novo.update(finishPending=False, finishSynced=not a.undo)
+    except Erro as e:
+        if e.code == "conflito":
+            raise Erro("nao_pago", "Pedido sem pagamento confirmado. Nao libere a mercadoria.")
+        if e.code == "credencial_recusada":
+            raise
+        # Sem escopo, sem o endpoint ou sem rede: vale aqui e e enviado depois.
+        novo["finishPending"] = True
+        aviso = {"savedOnlyHere": e.code}
+    update_ledger(a.id, **novo)
+    return {**row_view(next(r for r in ledger() if r["orderId"] == a.id)), **aviso}
 
 
 def summary(orders):
     paid = [o for o in orders if o["status"] == "confirmed"]
     gross = sum((dec(o["amountBrl"]) for o in paid), Decimal(0))
     return {"paidCount": len(paid), "grossBrl": gross,
-            "netBrl": sum((dec(o["payoutBrl"]) for o in paid), Decimal(0)),
+            "netBrl": sum((dec(o["payoutBrl"]) for o in paid), Decimal(0))
+            if all(o.get("payoutBrl") is not None for o in paid) else None,
             "averageBrl": (gross / len(paid)).quantize(Decimal("0.01")) if paid else None,
             "expiredCount": sum(o["status"] == "expired" for o in orders)}
 
@@ -905,7 +980,7 @@ def report(orders, sales, days, today, history_from=None):
     s, sp, prod = summary(cur), summary(old), {}
     for o in cur:
         if o["status"] == "confirmed":
-            n = sales.get(o["id"], {}).get("description", "Sem descrição")
+            n = o.get("description") or sales.get(o["id"], {}).get("description", "Sem descrição")
             prod[n] = prod.get(n, Decimal(0)) + dec(o["amountBrl"])
     other = summary(between(ini, today, False))
     return {"period": [ini.isoformat(), today.isoformat()], "sales": s, "previousPeriod": sp,

@@ -8,4 +8,6 @@ Os dois marcam o pedido como **Finalizado**. Use `/despachar` quando há envio e
 4. Rode `finish <orderId> --carrier "Correios" --tracking "CÓDIGO"`. Em `/finalizar`, rode só `finish <orderId>`.
 5. Em `/despachar`, entregue a mensagem "Envio" de `mensagens.md` para o lojista encaminhar. Tire a linha que não tiver informação.
 
+O despacho fica guardado na conta Tappix do lojista. Se vier `savedOnlyHere`, está certo por aqui e será enviado depois, no próximo `/pedidos`. Não precisa avisar; se continuar em outro dia, oriente a falar com o suporte.
+
 Marcou o pedido errado? `finish <orderId> --undo` devolve para Pago.
