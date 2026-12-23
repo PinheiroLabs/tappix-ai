@@ -224,7 +224,7 @@ class Tests(Base):
 
     def test_single_message_keeps_pix_code_intact(self):
         m = self.run_("buy", "--amount", "20", "--customer", "Marcos 1234", "--description", "*camiseta* `x`\nPIX", "--approved")["customerMessage"]
-        self.assertIn(f"\n```\n{PIX}\n```\n", m); self.assertEqual(m.count("```"), 2)
+        self.assertIn(f"\n```pix\n{PIX}\n```\n", m); self.assertEqual(m.count("```"), 2)
         self.assertTrue(m.startswith("Oi, Marcos! ")); self.assertIn("**camiseta x PIX**: R$ 20,00", m)
 
     def test_pix_checksum(self):

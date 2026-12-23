@@ -342,10 +342,7 @@ def customer_message(o, customer, description):
     valor = f"{dec(v['amountBrl']):,.2f}".replace(",", "x").replace(".", ",").replace("x", ".")
     linhas = [f"Oi, {nome}! Segue o Pix da sua compra:" if nome else "Oi! Segue o Pix da sua compra:", "",
               f"**{limpo(description)}**: R$ {valor}", f"Pedido {v['idShort']}-{v['ref']}",
-              f"Válido até {v['expiresAtBrasilia']}", "", "**Pix copia e cola:**", "```", pix, "```"]
-    qr = str(o.get("pixQrCode") or "")
-    if qr.startswith(QR_URL):
-        linhas += ["", f"QR Code: {qr}"]
+              f"Válido até {v['expiresAtBrasilia']}", "", "**Pix copia e cola:**", "```pix", pix, "```"]
     linhas += ["", "**Pague de uma conta no seu próprio nome.** Pix enviado da conta de outra pessoa é recusado. "
                "O Pix é processado por um parceiro da Tappix Pay, então o recebedor pode aparecer com nome "
                "diferente do nosso. Confira o valor antes de confirmar."]
