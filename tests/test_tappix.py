@@ -328,6 +328,17 @@ class Tests(Base):
             self.assertEqual(self.run_("report", "--days", "7")["sales"]["paidCount"], 0)
         self.assertEqual(self.run_("finish", r["orderId"])["error"], "compra_propria")
 
+    def test_commerce_change_is_reported_once(self):
+        self.s.status["commerceEnabled"] = False
+        self.assertNotIn("commerceChanged", self.run_("status"))
+        self.s.status["commerceEnabled"] = True
+        r = self.run_("self-buy", "--amount", "50", "--approved")
+        self.assertEqual((r["commerceChanged"], self.s.posts[-1]["flagCommerce"]), ("liberado", False))  # quem define e o comando
+        self.assertNotIn("commerceChanged", self.buy("20")); self.assertIs(self.s.posts[-1]["flagCommerce"], True)
+        self.s.status["commerceEnabled"] = False; n = len(self.s.posts)
+        r = self.buy("30"); self.assertEqual((r["decision"], r["commerceChanged"]), ("sem_modo_comercio", "suspenso"))
+        self.assertEqual(len(self.s.posts), n); self.assertNotIn("commerceChanged", self.buy("30"))
+
     def test_history_falls_back_to_shorter_period(self):
         for limit in (91, 31, 8):
             self.s.max_days = limit; (t.HOME / "vendas.json").unlink(missing_ok=True)

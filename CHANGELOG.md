@@ -3,6 +3,8 @@
 ## 0.2.0 (não publicada)
 
 - `/comprar`: compra do próprio lojista, mesmo sem o modo comércio. Fica fora das vendas do relatório.
+- Mensagens do cadastro com um próximo passo só, conforme a situação da conta.
+- Aviso quando a cobrança de clientes é liberada ou suspensa, conferida antes de cada pedido.
 - Correção: em uma instalação nova, a busca de pedidos antigos tenta períodos menores quando a API recusa 1 ano.
 
 ## 0.1.0 (24/12/2026)

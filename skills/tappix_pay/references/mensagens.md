@@ -21,3 +21,18 @@ Vem pronta do script, nos campos `customerMessage` e `pixMessage`. Envie como es
 > Seu pedido [idShort]-[ref] foi enviado, [nome]!
 > Transportadora: [transportadora]
 > Rastreio: [código]
+
+# Mensagens para o próprio lojista
+
+**Ainda sem cobrança de clientes**
+> Você ainda não pode cobrar clientes, mas já pode gerar Pix **para você mesmo pagar**, com **/comprar**.
+>
+> Essas compras levam sua conta ao plano **PRO**, que libera a cobrança de clientes. A cada compra eu confiro e te aviso.
+
+**Cobrança liberada** (`commerceChanged: liberado`)
+> 🎉 **Boa notícia: sua conta já pode cobrar clientes!** Mande a foto do produto ou escreva **/receber 50 Ana camiseta**.
+
+**Cobrança suspensa** (`commerceChanged: suspenso`, no lugar da primeira mensagem)
+> A cobrança de clientes está suspensa na sua conta no momento. Fale com a Tappix para entender: +55 11 92583-2923. As cobranças que você já enviou continuam em **/pedidos**.
+
+Não tente adivinhar o motivo da suspensão. Não diga "modo comércio" ao lojista: diga "cobrar clientes".

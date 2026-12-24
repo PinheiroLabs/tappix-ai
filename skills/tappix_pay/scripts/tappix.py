@@ -142,7 +142,8 @@ def editing():
         private_write(HOME / "vendas.json", json.dumps(rows, ensure_ascii=False, indent=1).encode())
 
 
-PADRAO = {"finishedDays": 7, "expiredDays": 2, "finishedHiddenAt": None, "expiredHiddenAt": None, "historyFrom": None}
+PADRAO = {"finishedDays": 7, "expiredDays": 2, "finishedHiddenAt": None, "expiredHiddenAt": None, "historyFrom": None,
+          "commerce": None}
 
 
 def settings():
@@ -294,6 +295,14 @@ def partner(st):
     return fees[0] if len(fees) == 1 else {}
 
 
+def commerce_change(st):
+    """Compara com a ultima consulta: a cobranca de clientes pode ser liberada ou suspensa pela Tappix."""
+    agora, antes = st.get("commerceEnabled") is True, settings()["commerce"]
+    if agora != antes:
+        save_settings(commerce=agora)
+    return {} if antes is None or agora == antes else {"commerceChanged": "liberado" if agora else "suspenso"}
+
+
 def decide(amount, has_doc, own=False):
     minimo = contract().get("buy_minimum")
     if minimo and amount < dec(minimo):
@@ -302,13 +311,14 @@ def decide(amount, has_doc, own=False):
     if ft.get("maintenanceMode", False) is not False or ft.get("buyEnabled") is not True:
         return {"decision": "indisponivel", "action": "Orientar o lojista a falar com o suporte Tappix."}
     st = api("GET", "/users/status")
+    mudou = commerce_change(st)
     if not own and st.get("commerceEnabled") is not True:
-        return {"decision": "sem_modo_comercio",
+        return {**mudou, "decision": "sem_modo_comercio",
                 "action": "Nao gerar cobranca para terceiros. Explicar ao lojista como habilitar."}
     if st.get("dailyLimit") is None or st.get("dailyUsed") is None:
         raise Erro("resposta_invalida", "A API nao informou o limite diario.")
     left = max(dec(st["dailyLimit"]) - dec(st["dailyUsed"]), Decimal(0))
-    out = {"dailyRemaining": left}
+    out = {**mudou, "dailyRemaining": left}
     if amount > left:
         return {**out, "decision": "limite_insuficiente",
                 "action": "Avisar o lojista. Ao cliente, usar a mensagem neutra, sem citar limite."}
@@ -508,7 +518,7 @@ def cmd_set_key(a):
 def cmd_status(a):
     ft, st = api("GET", "/config/app-features"), api("GET", "/users/status")
     p = partner(st)
-    return {"environment": ENV,
+    return {**commerce_change(st), "environment": ENV,
             "buyEnabled": ft.get("buyEnabled"), "maintenanceMode": ft.get("maintenanceMode"),
             "commerceEnabled": st.get("commerceEnabled"), "level": st.get("level"),
             "dailyUsed": st.get("dailyUsed"), "dailyLimit": st.get("dailyLimit"),
@@ -634,7 +644,8 @@ def create(a, amount, doc, replaces=None):
         o = {**o, **{k: v for k, v in get_order(o["orderId"]).items() if v is not None}}
     if not o.get("pixCode"):
         raise Erro("sem_pix", f"Ordem {o['orderId']} criada sem codigo Pix. Consulte de novo antes de enviar.")
-    v = {**order_view(o), "decision": "ok", "customer": a.customer, "description": a.description,
+    v = {**order_view(o), **({"commerceChanged": d["commerceChanged"]} if "commerceChanged" in d else {}),
+         "decision": "ok", "customer": a.customer, "description": a.description,
          **customer_messages(o, a.customer, a.description, bool(doc), bool(replaces))}
     # A API pode devolver um link do parceiro: ele nao e repassado, para a cobranca ficar so com a loja.
     qr = str(o.get("pixQrCode") or "")
