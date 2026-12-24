@@ -72,7 +72,7 @@ def problems(name, text):
             host = netloc.lower()
             if re.sub(r":(\d+|\{.*\})$", "", host) not in HOSTS:
                 out.append((n, f"dominio fora da lista: {host}"))
-        for tg in re.findall(r"t\.me/([\w+]*)|@(tappix\w*)", line, re.I):
+        for tg in re.findall(r"t\.me/([\w+]*)|(?<![\w.])@(tappix\w*)", line, re.I):
             if (tg[0] or tg[1]) != TELEGRAM:
                 out.append((n, "Telegram diferente do suporte oficial"))
         for num in re.findall(r"\+?\b55[\s-]?\(?\d{2}\)?[\s-]?\d{4,5}[\s-]?\d{4}\b", line):
