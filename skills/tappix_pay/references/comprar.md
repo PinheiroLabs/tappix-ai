@@ -11,6 +11,7 @@ Compra do **próprio lojista**, paga por ele, que chega em DePix na carteira del
 | `decision` | O que fazer |
 |---|---|
 | `ok` | Envie `customerMessage` e depois `pixMessage`, em duas mensagens, exatamente como vieram. É ele quem paga: não fale em encaminhar |
+| `conta_inativa` | Não gere nada. Envie "Conta sem liberação" de `mensagens.md` |
 | `sem_carteira` | "Falta cadastrar sua carteira no app da Tappix. Depois disso, é só pedir de novo." |
 | `limite_insuficiente` | Diga quanto ainda dá para comprar hoje |
 | `abaixo_do_minimo`, `acima_do_maximo` ou `indisponivel` | Como em `cobranca.md` |

@@ -22,6 +22,8 @@ Se o lojista disser que já enviou ou que a Tappix respondeu, mas não colar o c
    - Se der erro, não diga que está conectado. Explique em linguagem simples e, com `credencial_recusada`, peça para conferir se o código foi copiado inteiro.
    - Envie **uma só** das mensagens abaixo, a primeira que servir, sem juntar outros assuntos.
 
+**`accountStatus` presente e diferente de `active`:** envie "Conta sem liberação" de `mensagens.md` e pare.
+
 **Sem carteira Liquid, ou com ela cancelada:**
 
 > Sua conta está conectada! ✅

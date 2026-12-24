@@ -341,6 +341,26 @@ class Tests(Base):
         r = self.buy("30"); self.assertEqual((r["decision"], r["commerceChanged"]), ("sem_modo_comercio", "suspenso"))
         self.assertEqual(len(self.s.posts), n); self.assertNotIn("commerceChanged", self.buy("30"))
 
+    def test_account_and_wallet_matrix(self):
+        #  conta, carteira, modo comercio -> /comprar, /receber
+        for acc, wal, com, own, sell in (
+                ("active", "pending", False, "ok", "sem_modo_comercio"), ("active", "pending", True, "ok", "carteira_pendente"),
+                ("active", "validated", False, "ok", "sem_modo_comercio"), ("active", "validated", True, "ok", "ok"),
+                (None, "validated", True, "ok", "ok"),  # API sem o campo
+                ("suspended", "validated", True, "conta_inativa", "conta_inativa"),
+                ("blocked", "pending", False, "conta_inativa", "conta_inativa")):
+            with self.subTest(acc=acc, wal=wal, com=com):
+                (t.HOME / "vendas.json").unlink(missing_ok=True); self.s.posts.clear(); self.s.orders.clear()
+                self.s.wallet = wal; self.s.status.update(commerceEnabled=com, accountStatus=acc)
+                self.assertEqual(self.run_("self-buy", "--amount", "20", "--approved")["decision"], own)
+                self.assertEqual(self.buy("30")["decision"], sell)
+                self.assertEqual(len(self.s.posts), (own == "ok") + (sell == "ok"))
+
+    def test_inactive_account_cannot_resend(self):
+        self.buy("20"); self.s.status["accountStatus"] = "blocked"
+        r = self.run_("resend", OID)
+        self.assertEqual(r["decision"], "conta_inativa"); self.assertNotIn("pixMessage", r)
+
     def test_history_falls_back_to_shorter_period(self):
         for limit in (91, 31, 8):
             self.s.max_days = limit; (t.HOME / "vendas.json").unlink(missing_ok=True)

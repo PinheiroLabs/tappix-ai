@@ -303,6 +303,14 @@ def commerce_change(st):
     return {} if antes is None or agora == antes else {"commerceChanged": "liberado" if agora else "suspenso"}
 
 
+def account_block(st):
+    """Conta que nao esta ativa nao gera nem reenvia nada. Sem o campo, quem barra e o backend."""
+    s = st.get("accountStatus")
+    if s is None or str(s).lower() == "active":
+        return None
+    return {"decision": "conta_inativa", "action": "Nao gerar nem reenviar Pix. Orientar a falar com a Tappix."}
+
+
 def decide(amount, has_doc, own=False):
     minimo = contract().get("buy_minimum")
     if minimo and amount < dec(minimo):
@@ -311,6 +319,9 @@ def decide(amount, has_doc, own=False):
     if ft.get("maintenanceMode", False) is not False or ft.get("buyEnabled") is not True:
         return {"decision": "indisponivel", "action": "Orientar o lojista a falar com o suporte Tappix."}
     st = api("GET", "/users/status")
+    bloqueio = account_block(st)
+    if bloqueio:
+        return bloqueio
     mudou = commerce_change(st)
     if not own and st.get("commerceEnabled") is not True:
         return {**mudou, "decision": "sem_modo_comercio",
@@ -327,8 +338,11 @@ def decide(amount, has_doc, own=False):
         return {**out, "decision": "acima_do_maximo", "action": "Valor acima do maximo por pagador."}
     # Sem o limite na resposta, exige documento (falha para o lado seguro).
     kyc = dec(p.get("kycLimitNoKyc") or 0)
+    w = api("GET", "/users/wallets").get("liquid") or {}
+    if not own and w.get("status") != "validated":
+        return {**out, "decision": "carteira_pendente",
+                "action": "Cobrar clientes exige carteira validada. Oferecer /comprar, que ativa a carteira."}
     if own:
-        w = api("GET", "/users/wallets").get("liquid") or {}
         # Pendente pode: e a primeira compra que ativa a carteira.
         if not w.get("address") or w.get("status") not in ("pending", "validated"):
             return {**out, "decision": "sem_carteira",
@@ -521,7 +535,7 @@ def cmd_set_key(a):
 def cmd_status(a):
     ft, st = api("GET", "/config/app-features"), api("GET", "/users/status")
     p = partner(st)
-    return {**commerce_change(st), "environment": ENV,
+    return {**commerce_change(st), "environment": ENV, "accountStatus": st.get("accountStatus"),
             "buyEnabled": ft.get("buyEnabled"), "maintenanceMode": ft.get("maintenanceMode"),
             "commerceEnabled": st.get("commerceEnabled"), "level": st.get("level"),
             "dailyUsed": st.get("dailyUsed"), "dailyLimit": st.get("dailyLimit"),
@@ -687,6 +701,9 @@ def cmd_resend(a):
     if st in ("failed", "blocked", "refunded"):
         return {"action": "problema", **order_view({**o, "pixCode": None})}
     if st == "pending" and parse_dt(o["expiresAt"]) - datetime.now(timezone.utc) > MARGEM_REENVIO:
+        bloqueio = account_block(api("GET", "/users/status"))
+        if bloqueio:
+            return {"action": "nao_gerada", **bloqueio}
         o = {**o, "orderId": r["orderId"], "pixCode": o.get("pixCode") or r.get("pixCode")}
         if not o["pixCode"]:
             raise Erro("sem_pix", "A API nao devolveu o codigo Pix desta ordem.")

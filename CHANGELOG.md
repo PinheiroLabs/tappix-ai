@@ -4,6 +4,7 @@
 
 - `/comprar`: compra do próprio lojista, mesmo sem o modo comércio. A primeira compra ativa a carteira. Fica fora das vendas do relatório.
 - Mensagens do cadastro com um próximo passo só, conforme a situação da conta.
+- Conta não ativa não gera nem reenvia Pix. Cobrar clientes exige carteira validada.
 - Aviso quando a cobrança de clientes é liberada ou suspensa, conferida antes de cada pedido.
 - Correção: em uma instalação nova, a busca de pedidos antigos tenta períodos menores quando a API recusa 1 ano.
 
