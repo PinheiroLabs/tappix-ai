@@ -347,6 +347,7 @@ class Tests(Base):
                 ("active", "pending", False, "ok", "sem_modo_comercio"), ("active", "pending", True, "ok", "carteira_pendente"),
                 ("active", "validated", False, "ok", "sem_modo_comercio"), ("active", "validated", True, "ok", "ok"),
                 (None, "validated", True, "ok", "ok"),  # API sem o campo
+                ("pending", "pending", False, "ok", "carteira_pendente"), ("pending", "validated", True, "ok", "carteira_pendente"),
                 ("suspended", "validated", True, "conta_inativa", "conta_inativa"),
                 ("blocked", "pending", False, "conta_inativa", "conta_inativa")):
             with self.subTest(acc=acc, wal=wal, com=com):
@@ -358,6 +359,8 @@ class Tests(Base):
 
     def test_inactive_account_cannot_resend(self):
         self.buy("20"); self.s.status["status"] = "blocked"
+        for st, dec in (("pending", "carteira_pendente"), ("blocked", "conta_inativa")):
+            self.s.status["status"] = st; self.assertEqual(self.run_("resend", OID)["decision"], dec)
         r = self.run_("resend", OID)
         self.assertEqual(r["decision"], "conta_inativa"); self.assertNotIn("pixMessage", r)
 

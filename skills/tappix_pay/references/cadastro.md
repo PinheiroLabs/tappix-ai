@@ -22,7 +22,7 @@ Se o lojista disser que já enviou ou que a Tappix respondeu, mas não colar o c
    - Se der erro, não diga que está conectado. Explique em linguagem simples e, com `credencial_recusada`, peça para conferir se o código foi copiado inteiro.
    - Envie **uma só** das mensagens abaixo, a primeira que servir, sem juntar outros assuntos.
 
-**`accountStatus` presente e diferente de `active`:** envie "Conta sem liberação" de `mensagens.md` e pare.
+**`accountStatus` presente e diferente de `active` e de `pending`:** envie "Conta sem liberação" de `mensagens.md` e pare.
 
 **Sem carteira Liquid, ou com ela cancelada:**
 
@@ -34,13 +34,13 @@ Se o lojista disser que já enviou ou que a Tappix respondeu, mas não colar o c
 
    Quando ele escrever "pronto", rode `status` e `wallets` de novo.
 
-**Carteira pendente (`pending`):**
+**Carteira ou conta pendente (`pending`):**
 
 > Sua conta está conectada! ✅
 >
-> Falta só **ativar sua carteira**, e você faz isso aqui mesmo: gere um Pix para **você mesmo pagar**. O valor, menos as taxas, cai na sua carteira.
+> Falta só **ativar sua conta**, e você faz isso aqui mesmo: gere um Pix para **você mesmo pagar**. O valor, menos as taxas, cai na sua carteira.
 >
-> Para começar, escreva **/comprar 10** ou o valor que preferir. Eu te aviso quando a carteira estiver ativada.
+> Para começar, escreva **/comprar 10** ou o valor que preferir. Eu te aviso quando estiver tudo ativado.
 >
 > Agora apague a mensagem com o código, por segurança.
 

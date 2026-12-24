@@ -17,7 +17,7 @@ Compra do **próprio lojista**, paga por ele, que chega em DePix na carteira del
 | `abaixo_do_minimo`, `acima_do_maximo` ou `indisponivel` | Como em `cobranca.md` |
 
 4. Acompanhe como em `pedidos.md`. Quando confirmar: "✅ **Compra confirmada!**" e o `line`. Não fale em despachar.
-   - Se veio `walletPending: true`, esta compra ativa a carteira. Depois de confirmada, rode `status` e `wallets` e avise: "🎉 **Sua carteira está ativada!**", se ela aparecer `validated`. Se ainda estiver pendente, diga que a ativação pode levar um pouco e confira de novo na próxima compra.
+   - Se veio `walletPending: true`, esta compra ativa a conta e a carteira. Depois de confirmada, rode `status` e `wallets` e avise: "🎉 **Sua conta está ativada!**", se vierem `active` e `validated`. Se ainda estiver pendente, diga que a ativação pode levar um pouco e confira de novo na próxima compra.
 5. Para receber o código de novo: `/reenviar`.
 
 No `/pedidos`, essas compras vêm em `minhasCompras`. Elas não entram nas vendas do relatório.

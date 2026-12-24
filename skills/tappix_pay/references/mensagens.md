@@ -41,7 +41,7 @@ Vem pronta do script, nos campos `customerMessage` e `pixMessage`. Envie como es
 > A cobrança de clientes está suspensa na sua conta no momento. Fale com a Tappix para entender, pelo WhatsApp https://wa.me/5511925832923 ou pelo Telegram https://t.me/tappixpay_suporte . As cobranças que você já enviou continuam em **/pedidos**.
 
 **Ative a carteira antes**
-> Para cobrar clientes, falta só **ativar sua carteira**. É uma compra para **você mesmo pagar**, e o valor cai nela.
+> Para cobrar clientes, falta só **ativar sua conta**. É uma compra para **você mesmo pagar**, e o valor cai na sua carteira.
 >
 > Escreva **/comprar 10** ou o valor que preferir. Depois disso, é só cobrar.
 

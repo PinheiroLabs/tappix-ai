@@ -303,11 +303,16 @@ def commerce_change(st):
     return {} if antes is None or agora == antes else {"commerceChanged": "liberado" if agora else "suspenso"}
 
 
-def account_block(st):
-    """Conta que nao esta ativa nao gera nem reenvia nada. Sem o campo, quem barra e o backend."""
+def account_block(st, own):
+    """Ativa: tudo. Pendente: so compra para si, que ativa a conta. Outro status: nada.
+    Sem o campo, quem barra e o backend."""
     s = st.get("status")
-    if s is None or str(s).lower() == "active":
+    s = None if s is None else str(s).lower()
+    if s in (None, "active") or (s == "pending" and own):
         return None
+    if s == "pending":
+        return {"decision": "carteira_pendente",
+                "action": "Cobrar clientes exige conta ativa. Oferecer /comprar, que ativa a conta."}
     return {"decision": "conta_inativa", "action": "Nao gerar nem reenviar Pix. Orientar a falar com a Tappix."}
 
 
@@ -319,7 +324,7 @@ def decide(amount, has_doc, own=False):
     if ft.get("maintenanceMode", False) is not False or ft.get("buyEnabled") is not True:
         return {"decision": "indisponivel", "action": "Orientar o lojista a falar com o suporte Tappix."}
     st = api("GET", "/users/status")
-    bloqueio = account_block(st)
+    bloqueio = account_block(st, own)
     if bloqueio:
         return bloqueio
     mudou = commerce_change(st)
@@ -347,7 +352,7 @@ def decide(amount, has_doc, own=False):
         if not w.get("address") or w.get("status") not in ("pending", "validated"):
             return {**out, "decision": "sem_carteira",
                     "action": "Orientar a cadastrar a carteira Liquid no app."}
-        if w["status"] == "pending":
+        if w["status"] == "pending" or str(st.get("status")).lower() == "pending":
             out["walletPending"] = True
         return {**out, "decision": "ok"}  # a Tappix ja tem o documento do titular
     if not has_doc and amount > kyc:
@@ -701,7 +706,7 @@ def cmd_resend(a):
     if st in ("failed", "blocked", "refunded"):
         return {"action": "problema", **order_view({**o, "pixCode": None})}
     if st == "pending" and parse_dt(o["expiresAt"]) - datetime.now(timezone.utc) > MARGEM_REENVIO:
-        bloqueio = account_block(api("GET", "/users/status"))
+        bloqueio = account_block(api("GET", "/users/status"), is_own(r))
         if bloqueio:
             return {"action": "nao_gerada", **bloqueio}
         o = {**o, "orderId": r["orderId"], "pixCode": o.get("pixCode") or r.get("pixCode")}
