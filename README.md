@@ -8,7 +8,7 @@ Skill para agentes de IA cobrarem por Pix com a [Tappix Pay](https://tappixpay.c
 
 > **Instale somente de `https://github.com/PinheiroLabs/tappix-ai`.** Cópias em outros endereços não são da Tappix e podem trocar o destino das suas informações.
 
-A Tappix **nunca** pede sua senha, frase de recuperação, chave privada ou código de verificação do login. O único WhatsApp de suporte é +55 11 92583-2923. Viu uma cópia suspeita? Veja `TRADEMARK.md`.
+A Tappix **nunca** pede sua senha, frase de recuperação, chave privada ou código de verificação do login. O suporte atende só pelo WhatsApp +55 11 92583-2923 e pelo Telegram @tappixpay_suporte. Viu uma cópia suspeita? Veja `TRADEMARK.md`.
 
 ## Antes de começar: use o Muse certo
 

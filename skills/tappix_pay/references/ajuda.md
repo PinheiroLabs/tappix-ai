@@ -28,6 +28,6 @@ Envie o texto abaixo. Se o lojista pedir ajuda sobre um comando (`/ajuda receber
 >
 > Não precisa decorar: pode pedir do seu jeito, como *"gera um Pix de 50 para a Ana"*.
 >
-> Saque e troca de carteira são feitos só no app. Suporte: +55 11 92583-2923
+> Saque e troca de carteira são feitos só no app. Suporte: WhatsApp https://wa.me/5511925832923 ou Telegram https://t.me/tappixpay_suporte
 
 O telefone do cliente é opcional. Se o lojista quiser, pode incluir: `/receber 50 Ana 4821 camiseta`.

@@ -7,9 +7,10 @@ import unicodedata
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-HOSTS = {"github.com", "tappixpay.com", "saas.tappixpay.com", "saas-sandbox.tappixpay.com", "wa.me",
+HOSTS = {"github.com", "tappixpay.com", "saas.tappixpay.com", "saas-sandbox.tappixpay.com", "wa.me", "t.me",
          "www.apache.org", "muse.ai", "127.0.0.1"}
 PHONE = "5511925832923"
+TELEGRAM = "tappixpay_suporte"
 SECRET = re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----|\bgh[pousr]_[A-Za-z0-9]{30,}|\b[0-9a-f]{64}\b")
 
 # Lista fechada: modulo novo, mesmo da biblioteca padrao, exige revisao.
@@ -71,6 +72,9 @@ def problems(name, text):
             host = netloc.lower()
             if re.sub(r":(\d+|\{.*\})$", "", host) not in HOSTS:
                 out.append((n, f"dominio fora da lista: {host}"))
+        for tg in re.findall(r"t\.me/([\w+]*)|@(tappix\w*)", line, re.I):
+            if (tg[0] or tg[1]) != TELEGRAM:
+                out.append((n, "Telegram diferente do suporte oficial"))
         for num in re.findall(r"\+?\b55[\s-]?\(?\d{2}\)?[\s-]?\d{4,5}[\s-]?\d{4}\b", line):
             if re.sub(r"\D", "", num) != PHONE:
                 out.append((n, "telefone diferente do suporte oficial"))

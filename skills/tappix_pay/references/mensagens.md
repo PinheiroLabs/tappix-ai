@@ -30,12 +30,14 @@ Vem pronta do script, nos campos `customerMessage` e `pixMessage`. Envie como es
 > Essas compras levam sua conta ao plano **PRO**, que libera a cobrança de clientes. A cada compra eu confiro e te aviso.
 >
 > 📖 Saiba mais: https://tappixpay.com/#planos e https://tappixpay.com/#limites
-> 💬 Dúvidas? Fale com a Tappix Pay: https://wa.me/5511925832923
+> 💬 Dúvidas? Fale com a Tappix Pay:
+> WhatsApp: https://wa.me/5511925832923
+> Telegram: https://t.me/tappixpay_suporte
 
 **Cobrança liberada** (`commerceChanged: liberado`)
 > 🎉 **Boa notícia: sua conta já pode cobrar clientes!** Mande a foto do produto ou escreva **/receber 50 Ana camiseta**.
 
 **Cobrança suspensa** (`commerceChanged: suspenso`, no lugar da primeira mensagem)
-> A cobrança de clientes está suspensa na sua conta no momento. Fale com a Tappix para entender: +55 11 92583-2923. As cobranças que você já enviou continuam em **/pedidos**.
+> A cobrança de clientes está suspensa na sua conta no momento. Fale com a Tappix para entender, pelo WhatsApp https://wa.me/5511925832923 ou pelo Telegram https://t.me/tappixpay_suporte . As cobranças que você já enviou continuam em **/pedidos**.
 
 Não tente adivinhar o motivo da suspensão. Não diga "modo comércio" ao lojista: diga "cobrar clientes".

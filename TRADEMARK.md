@@ -24,6 +24,6 @@ O código deste repositório é aberto, sob a licença Apache 2.0. **As marcas n
 
 ## Encontrou uma cópia falsa?
 
-Não instale e não informe seu código de acesso. Avise pelo WhatsApp +55 11 92583-2923 ou por suporte@tappixpay.com, com o link.
+Não instale e não informe seu código de acesso. Avise pelo WhatsApp +55 11 92583-2923, pelo Telegram @tappixpay_suporte ou por suporte@tappixpay.com, com o link.
 
 Este texto explica o uso das marcas e não altera a licença do código. Muse e WhatsApp são marcas da Meta, sem vínculo com este projeto.
