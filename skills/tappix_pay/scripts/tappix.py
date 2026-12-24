@@ -305,7 +305,7 @@ def commerce_change(st):
 
 def account_block(st):
     """Conta que nao esta ativa nao gera nem reenvia nada. Sem o campo, quem barra e o backend."""
-    s = st.get("accountStatus")
+    s = st.get("status")
     if s is None or str(s).lower() == "active":
         return None
     return {"decision": "conta_inativa", "action": "Nao gerar nem reenviar Pix. Orientar a falar com a Tappix."}
@@ -535,7 +535,7 @@ def cmd_set_key(a):
 def cmd_status(a):
     ft, st = api("GET", "/config/app-features"), api("GET", "/users/status")
     p = partner(st)
-    return {**commerce_change(st), "environment": ENV, "accountStatus": st.get("accountStatus"),
+    return {**commerce_change(st), "environment": ENV, "accountStatus": st.get("status"),
             "buyEnabled": ft.get("buyEnabled"), "maintenanceMode": ft.get("maintenanceMode"),
             "commerceEnabled": st.get("commerceEnabled"), "level": st.get("level"),
             "dailyUsed": st.get("dailyUsed"), "dailyLimit": st.get("dailyLimit"),

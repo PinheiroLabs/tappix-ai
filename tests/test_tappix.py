@@ -351,15 +351,22 @@ class Tests(Base):
                 ("blocked", "pending", False, "conta_inativa", "conta_inativa")):
             with self.subTest(acc=acc, wal=wal, com=com):
                 (t.HOME / "vendas.json").unlink(missing_ok=True); self.s.posts.clear(); self.s.orders.clear()
-                self.s.wallet = wal; self.s.status.update(commerceEnabled=com, accountStatus=acc)
+                self.s.wallet = wal; self.s.status.update(commerceEnabled=com, status=acc)
                 self.assertEqual(self.run_("self-buy", "--amount", "20", "--approved")["decision"], own)
                 self.assertEqual(self.buy("30")["decision"], sell)
                 self.assertEqual(len(self.s.posts), (own == "ok") + (sell == "ok"))
 
     def test_inactive_account_cannot_resend(self):
-        self.buy("20"); self.s.status["accountStatus"] = "blocked"
+        self.buy("20"); self.s.status["status"] = "blocked"
         r = self.run_("resend", OID)
         self.assertEqual(r["decision"], "conta_inativa"); self.assertNotIn("pixMessage", r)
+
+    def test_real_status_response(self):
+        self.s.status = json.loads("""{"status":"active","level":"vip","dailyUsed":0,"dailyLimit":6000,"feePlan":{"name":"pro"},
+            "partnerFees":[{"partner":"eulen","asset":"DEPIX","network":"LIQUID","kycLimitNoKyc":100,"kycLimitWithKyc":6000}],"commerceEnabled":true}""")
+        r = self.run_("status")
+        self.assertEqual((r["accountStatus"], r["commerceEnabled"], r["documentRequiredAbove"]), ("active", True, 100))
+        self.assertEqual(self.buy("100")["decision"], "ok"); self.assertEqual(self.buy("101")["decision"], "precisa_documento")
 
     def test_history_falls_back_to_shorter_period(self):
         for limit in (91, 31, 8):
