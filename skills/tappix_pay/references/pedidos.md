@@ -29,8 +29,11 @@ Rode `orders`. Finalizados ficam 7 dias e vencidos 2, ou o que o lojista escolhe
 > Para mandar outro Pix, escreva **/reenviar 4** ou **/reenviar Mateus**.
 > Para marcar um envio, escreva **/despachar 1** ou **/despachar Ana**.
 
+**Lista toda vazia:** não cite os grupos. Se a conta já cobra clientes: "Você ainda não tem pedidos. Para começar, mande a foto do produto ou escreva **/receber 50 Ana camiseta**." Se ainda não cobra: "Você ainda não tem pedidos. Para começar, escreva **/comprar 10**."
+
 Aceite filtros: `/pedidos pendentes`, `/pedidos pagos`, `/pedidos finalizados` ou `/pedidos Ana`. O comando é o mesmo; mostre só a parte pedida.
 
+- `minhasCompras`: "🛒 **Minhas compras**", por último, com o `line`. São compras do próprio lojista e não têm despacho.
 - `overdue: true`: diga "venceu, aguardando confirmação".
 - `vencido`: liste com o `line`, como os outros grupos. Se houver mais de 5, mostre os 5 mais recentes e diga quantos faltam.
 - **Numere em sequência**, sem recomeçar em cada grupo, e aceite o número no lugar do nome: `/reenviar 4`, `/despachar 1`. O número vale para a última lista enviada; na dúvida, confirme o pedido antes de agir.

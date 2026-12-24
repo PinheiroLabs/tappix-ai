@@ -2,13 +2,13 @@
 
 Skill para agentes de IA cobrarem por Pix com a [Tappix Pay](https://tappixpay.com). Feita primeiro para o Muse, no formato aberto `SKILL.md`.
 
-> **Versão v0.1.0, em piloto.** As cobranças são reais. Para testar sem dinheiro, peça acesso ao sandbox ao suporte da Tappix.
+> **Versão v0.2.0, em piloto.** As cobranças são reais. Para testar sem dinheiro, peça acesso ao sandbox ao suporte da Tappix.
 
 ## Confira se este é o link oficial
 
 > **Instale somente de `https://github.com/PinheiroLabs/tappix-ai`.** Cópias em outros endereços não são da Tappix e podem trocar o destino das suas informações.
 
-A Tappix **nunca** pede sua senha, frase de recuperação, chave privada ou código de verificação do login. O único WhatsApp de suporte é +55 11 92583-2923. Viu uma cópia suspeita? Veja `TRADEMARK.md`.
+A Tappix **nunca** pede sua senha, frase de recuperação, chave privada ou código de verificação do login. O suporte atende só pelo WhatsApp +55 11 92583-2923 e pelo Telegram @tappixpay_suporte. Viu uma cópia suspeita? Veja `TRADEMARK.md`.
 
 ## Antes de começar: use o Muse certo
 
@@ -38,7 +38,7 @@ O Muse vai explicar o que a skill faz, pedir seu ok e guiar você no cadastro.
 
 Você manda ao agente o print do produto ou o preço. Ele confere seu limite, pede sua aprovação, gera o Pix e devolve a mensagem pronta para você encaminhar ao cliente. Depois acompanha o pagamento e avisa você.
 
-Escreva `/ajuda` para ver tudo o que dá para fazer. Comandos: `/cadastrar`, `/pagar` (ou `/receber`, `/cobrar`), `/reenviar`, `/pedidos`, `/limite`, `/taxas`, `/carteira`, `/relatorio`, `/despachar` (ou `/finalizar`), `/editar`, `/configurar`, `/limpar`, `/apagar`, `/atualizar`.
+Escreva `/ajuda` para ver tudo o que dá para fazer. Comandos: `/cadastrar`, `/pagar` (ou `/receber`, `/cobrar`), `/comprar`, `/reenviar`, `/pedidos`, `/limite`, `/taxas`, `/carteira`, `/relatorio`, `/despachar` (ou `/finalizar`), `/editar`, `/configurar`, `/limpar`, `/apagar`, `/atualizar`.
 
 ## O que ela não faz
 

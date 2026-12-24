@@ -36,6 +36,8 @@ HOME = Path(os.environ.get("TAPPIX_HOME", Path.home() / (".tappix-sandbox" if EN
 CONTRACT = Path(__file__).with_name("contract.json")
 UUID_RE = re.compile(r"[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}")
 SUPORTE = "5511925832923"
+# Marca, na descricao, a compra do proprio lojista: ela nao e venda nem precisa de despacho.
+PROPRIA = "Compra própria"
 FINAL = {"confirmed", "failed", "expired", "cancelled", "blocked", "refunded"}
 NAO_PAGAS = FINAL - {"confirmed"}
 ABERTAS = {"pending", "pending_pix2fa", "processing"}
@@ -140,7 +142,8 @@ def editing():
         private_write(HOME / "vendas.json", json.dumps(rows, ensure_ascii=False, indent=1).encode())
 
 
-PADRAO = {"finishedDays": 7, "expiredDays": 2, "finishedHiddenAt": None, "expiredHiddenAt": None, "historyFrom": None}
+PADRAO = {"finishedDays": 7, "expiredDays": 2, "finishedHiddenAt": None, "expiredHiddenAt": None, "historyFrom": None,
+          "commerce": None}
 
 
 def settings():
@@ -239,7 +242,7 @@ def build_request(method, path, query=None, body=None, c=None):
     if c["timestamp_format"] not in formats:
         raise Erro("contrato_invalido", "timestamp_format desconhecido em contract.json")
     ts, nonce, h = formats[c["timestamp_format"]], str(uuid.uuid4()), c["headers"]
-    headers = {"Accept": "application/json", "User-Agent": "tappix-ai-skill/0.1.0",
+    headers = {"Accept": "application/json", "User-Agent": "tappix-ai-skill/0.2.0",
                h["api_key"]: kf.read_text().strip()}
     if body is not None:
         headers["Content-Type"] = "application/json"
@@ -292,7 +295,28 @@ def partner(st):
     return fees[0] if len(fees) == 1 else {}
 
 
-def decide(amount, has_doc):
+def commerce_change(st):
+    """Compara com a ultima consulta: a cobranca de clientes pode ser liberada ou suspensa pela Tappix."""
+    agora, antes = st.get("commerceEnabled") is True, settings()["commerce"]
+    if agora != antes:
+        save_settings(commerce=agora)
+    return {} if antes is None or agora == antes else {"commerceChanged": "liberado" if agora else "suspenso"}
+
+
+def account_block(st, own):
+    """Ativa: tudo. Pendente: so compra para si, que ativa a conta. Outro status: nada.
+    Sem o campo, quem barra e o backend."""
+    s = st.get("status")
+    s = None if s is None else str(s).lower()
+    if s in (None, "active") or (s == "pending" and own):
+        return None
+    if s == "pending":
+        return {"decision": "carteira_pendente",
+                "action": "Cobrar clientes exige conta ativa. Oferecer /comprar, que ativa a conta."}
+    return {"decision": "conta_inativa", "action": "Nao gerar nem reenviar Pix. Orientar a falar com a Tappix."}
+
+
+def decide(amount, has_doc, own=False):
     minimo = contract().get("buy_minimum")
     if minimo and amount < dec(minimo):
         return {"decision": "abaixo_do_minimo", "minimum": dec(minimo), "action": "Informar o valor minimo."}
@@ -300,13 +324,17 @@ def decide(amount, has_doc):
     if ft.get("maintenanceMode", False) is not False or ft.get("buyEnabled") is not True:
         return {"decision": "indisponivel", "action": "Orientar o lojista a falar com o suporte Tappix."}
     st = api("GET", "/users/status")
-    if st.get("commerceEnabled") is not True:
-        return {"decision": "sem_modo_comercio",
+    bloqueio = account_block(st, own)
+    if bloqueio:
+        return bloqueio
+    mudou = commerce_change(st)
+    if not own and st.get("commerceEnabled") is not True:
+        return {**mudou, "decision": "sem_modo_comercio",
                 "action": "Nao gerar cobranca para terceiros. Explicar ao lojista como habilitar."}
     if st.get("dailyLimit") is None or st.get("dailyUsed") is None:
         raise Erro("resposta_invalida", "A API nao informou o limite diario.")
     left = max(dec(st["dailyLimit"]) - dec(st["dailyUsed"]), Decimal(0))
-    out = {"dailyRemaining": left}
+    out = {**mudou, "dailyRemaining": left}
     if amount > left:
         return {**out, "decision": "limite_insuficiente",
                 "action": "Avisar o lojista. Ao cliente, usar a mensagem neutra, sem citar limite."}
@@ -315,6 +343,18 @@ def decide(amount, has_doc):
         return {**out, "decision": "acima_do_maximo", "action": "Valor acima do maximo por pagador."}
     # Sem o limite na resposta, exige documento (falha para o lado seguro).
     kyc = dec(p.get("kycLimitNoKyc") or 0)
+    w = api("GET", "/users/wallets").get("liquid") or {}
+    if not own and w.get("status") != "validated":
+        return {**out, "decision": "carteira_pendente",
+                "action": "Cobrar clientes exige carteira validada. Oferecer /comprar, que ativa a carteira."}
+    if own:
+        # Pendente pode: e a primeira compra que ativa a carteira.
+        if not w.get("address") or w.get("status") not in ("pending", "validated"):
+            return {**out, "decision": "sem_carteira",
+                    "action": "Orientar a cadastrar a carteira Liquid no app."}
+        if w["status"] == "pending" or str(st.get("status")).lower() == "pending":
+            out["walletPending"] = True
+        return {**out, "decision": "ok"}  # a Tappix ja tem o documento do titular
     if not has_doc and amount > kyc:
         return {**out, "decision": "precisa_documento",
                 "action": "Pedir CPF/CNPJ do pagador. Nao dividir a venda para evitar."}
@@ -342,6 +382,10 @@ def money(v):
     return "R$ " + f"{dec(v):,.2f}".replace(",", "x").replace(".", ",").replace("x", ".")
 
 
+def is_own(r):
+    return r.get("description") == PROPRIA
+
+
 def order_line(r):
     """Linha padrao do pedido para o lojista."""
     dia = lambda s: parse_dt(s).astimezone(BRT).strftime("%d/%m às %H:%M")
@@ -351,6 +395,8 @@ def order_line(r):
     if fone:
         partes.append("Telefone: " + fone)
     partes.append("Produto: " + ("não informado" if prod == "Sem descrição" else prod[:1].upper() + prod[1:]))
+    if is_own(r):
+        partes = [PROPRIA]
     partes.append(money(r["amountBrl"]))
     if r.get("orderId"):
         partes.append(f"pedido {r['orderId'][:8]}-{r['orderId'][-6:].upper()}")
@@ -398,6 +444,14 @@ def customer_messages(o, customer, description, with_document, new_code=False):
               f"**{produto}**: {money(v['amountBrl'])}", f"Pedido {v['idShort']}-{v['ref']}",
               f"Válido até {v['expiresAtBrasilia']}", "", "👇 **O código Pix está na próxima mensagem.** Toque no ícone de copiar, no canto do quadro, "
               "e cole no app do seu banco, em Pix copia e cola."]
+    if description == PROPRIA:
+        linhas = [f"Sua compra de {money(v['amountBrl'])} está pronta para pagar.", "",
+                  f"Pedido {v['idShort']}-{v['ref']}", f"Válido até {v['expiresAtBrasilia']}", "",
+                  "👇 **O código Pix está na próxima mensagem.** Toque no ícone de copiar, no canto do quadro, "
+                  "e cole no app do seu banco, em Pix copia e cola.", "",
+                  "**Pague de uma conta no seu nome.** Pix enviado da conta de outra pessoa é recusado. "
+                  "O recebedor pode aparecer com o nome de um parceiro da Tappix Pay."]
+        return {"customerMessage": "\n".join(linhas), "pixMessage": f"```\n{pix}\n```"}
     if new_code:
         linhas[1:1] = ["", "Este código substitui o anterior. Se você já pagou, não pague de novo."]
     # Sem CPF/CNPJ informado nao ha titular para comparar: o aviso so vale quando o documento foi pedido.
@@ -486,7 +540,7 @@ def cmd_set_key(a):
 def cmd_status(a):
     ft, st = api("GET", "/config/app-features"), api("GET", "/users/status")
     p = partner(st)
-    return {"environment": ENV,
+    return {**commerce_change(st), "environment": ENV, "accountStatus": st.get("status"),
             "buyEnabled": ft.get("buyEnabled"), "maintenanceMode": ft.get("maintenanceMode"),
             "commerceEnabled": st.get("commerceEnabled"), "level": st.get("level"),
             "dailyUsed": st.get("dailyUsed"), "dailyLimit": st.get("dailyLimit"),
@@ -547,12 +601,23 @@ def cmd_quote(a):
 def cmd_buy(a):
     amount = amount_arg(a.amount)
     doc = valid_document(sys.stdin.read()) if a.document_stdin else None
+    if a.description.strip().casefold() == PROPRIA.casefold():
+        raise Erro("use_comprar", "Para compra do proprio lojista, use self-buy.")
     if not a.approved:
         raise Erro("falta_aprovacao", "Mostre valor, produto e cliente ao lojista e so use --approved apos o sim.")
     return create(a, amount, doc)
 
 
+def cmd_self_buy(a):
+    """/comprar: compra do proprio lojista, paga por ele. Nao serve para cobrar clientes."""
+    if not a.approved:
+        raise Erro("falta_aprovacao", "Mostre o valor ao lojista e so use --approved apos o sim.")
+    a.customer, a.description, a.payer_name = "Sem nome", PROPRIA, None
+    return create(a, amount_arg(a.amount), None)
+
+
 def create(a, amount, doc, replaces=None):
+    own = a.description == PROPRIA
     now = datetime.now(timezone.utc)
     for r in ledger():
         igual = (r["customer"].casefold() == a.customer.casefold() and dec(r["amountBrl"]) == amount)
@@ -563,7 +628,7 @@ def create(a, amount, doc, replaces=None):
                                         "localizar a ordem antes de repetir com --allow-duplicate.")
         if r["status"] == "pending" and parse_dt(r["expiresAt"]) > now:
             raise Erro("ordem_duplicada", f"Ja existe cobranca aberta igual: {r['orderId']}")
-    d = decide(amount, bool(doc))
+    d = decide(amount, bool(doc), own)
     if d["decision"] != "ok":
         return d
     c = contract()
@@ -572,6 +637,8 @@ def create(a, amount, doc, replaces=None):
         body[c["buy_fields"]["payer_document"]] = format_document(doc)
         if a.payer_name:
             body[c["buy_fields"]["payer_name"]] = a.payer_name.strip()
+    if own:
+        body["flagCommerce"] = False
     # Grava antes do POST: se a rede cair, a tentativa nao se perde nem e repetida.
     row = {"localId": str(uuid.uuid4()), "orderId": None, "status": "unknown", "customer": a.customer,
            "description": a.description, "amountBrl": str(amount), "withDocument": bool(doc),
@@ -599,7 +666,8 @@ def create(a, amount, doc, replaces=None):
         o = {**o, **{k: v for k, v in get_order(o["orderId"]).items() if v is not None}}
     if not o.get("pixCode"):
         raise Erro("sem_pix", f"Ordem {o['orderId']} criada sem codigo Pix. Consulte de novo antes de enviar.")
-    v = {**order_view(o), "decision": "ok", "customer": a.customer, "description": a.description,
+    v = {**order_view(o), **{k: d[k] for k in ("commerceChanged", "walletPending") if k in d},
+         "decision": "ok", "customer": a.customer, "description": a.description,
          **customer_messages(o, a.customer, a.description, bool(doc), bool(replaces))}
     # A API pode devolver um link do parceiro: ele nao e repassado, para a cobranca ficar so com a loja.
     qr = str(o.get("pixQrCode") or "")
@@ -638,6 +706,9 @@ def cmd_resend(a):
     if st in ("failed", "blocked", "refunded"):
         return {"action": "problema", **order_view({**o, "pixCode": None})}
     if st == "pending" and parse_dt(o["expiresAt"]) - datetime.now(timezone.utc) > MARGEM_REENVIO:
+        bloqueio = account_block(api("GET", "/users/status"), is_own(r))
+        if bloqueio:
+            return {"action": "nao_gerada", **bloqueio}
         o = {**o, "orderId": r["orderId"], "pixCode": o.get("pixCode") or r.get("pixCode")}
         if not o["pixCode"]:
             raise Erro("sem_pix", "A API nao devolveu o codigo Pix desta ordem.")
@@ -725,9 +796,15 @@ def push_local(rows):
 def refresh(days):
     """Atualiza o registro local com uma unica listagem da API, em vez de uma consulta por ordem."""
     today = datetime.now(BRT).date()
-    if not (HOME / "vendas.json").exists():
-        days = max(days, 365)  # instalacao nova: recupera o historico
-    api_orders = {o["id"]: o for o in list_orders(today - timedelta(days=days), today + timedelta(days=1))
+    nova = not (HOME / "vendas.json").exists()  # instalacao nova: recupera o historico
+    for n in ([365, 90, 30] if nova else []) + [days]:
+        try:
+            lista = list_orders(today - timedelta(days=n), today + timedelta(days=1))
+            break
+        except Erro as e:  # a API pode limitar o periodo: tenta um menor
+            if e.code != "requisicao_recusada" or n == days:
+                raise
+    api_orders = {o["id"]: o for o in lista
                   if o.get("type") == "buy" and o.get("channel") == "saas"}
     corte = settings()["historyFrom"]
     antigas = [r["orderId"] for r in ledger() if r["status"] in ABERTAS and r["orderId"] not in api_orders]
@@ -800,7 +877,7 @@ def cmd_orders(a):
         """Com --days o lojista pediu para ver tudo do periodo, inclusive o que limpou."""
         q = parse_dt(quando)
         return q < now - timedelta(days=a.days or dias) or bool(not a.days and escondido and q <= parse_dt(escondido))
-    g = {"pendente": [], "pago": [], "finalizado": [], "vencido": [], "problema": []}
+    g = {"pendente": [], "pago": [], "finalizado": [], "vencido": [], "problema": [], "minhasCompras": []}
     rows = refresh(max(a.days or 0, 7))
     push_local(rows)
     trocadas = {r["replaces"] for r in rows if r.get("replaces") and r["status"] != "unknown"}
@@ -810,6 +887,10 @@ def cmd_orders(a):
              else "problema" if st != "confirmed" else "finalizado" if r.get("finishedAt") else "pago")
         # Pendentes, pagos sem despacho e problemas aparecem sempre; o resto respeita o periodo.
         if k in ("pendente", "vencido") and r["orderId"] in trocadas:
+            continue
+        if is_own(r) and k in ("pendente", "pago"):
+            if k == "pendente" or not fora(r.get("paidAt") or r["createdAt"], c["finishedDays"], c["finishedHiddenAt"]):
+                g["minhasCompras"].append(r)
             continue
         if k == "finalizado" and fora(r["finishedAt"], c["finishedDays"], c["finishedHiddenAt"]):
             continue
@@ -875,7 +956,7 @@ def old_rows(rows, days):
     corte = datetime.now(BRT).date() - timedelta(days=days)
     velhas = [r for r in rows if day(r["createdAt"]) < corte]
     apaga = [r for r in velhas if r["status"] in ("expired", "cancelled")
-             or (r["status"] == "confirmed" and r.get("finishedAt"))]
+             or (r["status"] == "confirmed" and (r.get("finishedAt") or is_own(r)))]
     return corte, apaga, len(velhas) - len(apaga)
 
 
@@ -921,6 +1002,8 @@ def cmd_finish(a):
     """/despachar e /finalizar: marca como finalizado. So aceita ordem paga, conferida na hora."""
     if not any(r["orderId"] == a.id for r in ledger()):
         raise Erro("nao_encontrado", "Pedido fora do registro. Rode orders primeiro.")
+    if any(r["orderId"] == a.id and is_own(r) for r in ledger()):
+        raise Erro("compra_propria", "Compra do proprio lojista nao precisa de despacho.")
     if a.undo:
         novo = {"finishedAt": None, "carrier": None, "tracking": None}
     else:
@@ -1011,8 +1094,12 @@ def report(orders, sales, days, today, history_from=None):
         orders = [o for o in orders if o["id"] in sales or day(o["createdAt"]).isoformat() >= history_from]
     ini, prev = today - timedelta(days=days - 1), today - timedelta(days=2 * days - 1)
 
+    def sale(o):
+        propria = PROPRIA in (o.get("description"), sales.get(o["id"], {}).get("description"))
+        return not propria and (o["id"] in sales or o.get("channel") == "saas")
+
     def between(a, b, known):
-        return [o for o in orders if o["type"] == "buy" and (o["id"] in sales or o.get("channel") == "saas") == known
+        return [o for o in orders if o["type"] == "buy" and sale(o) == known
                 and a <= parse_dt(o["createdAt"]).astimezone(BRT).date() <= b]
     cur, old = between(ini, today, True), between(prev, ini - timedelta(days=1), True)
     s, sp, prod = summary(cur), summary(old), {}
@@ -1028,7 +1115,7 @@ def report(orders, sales, days, today, history_from=None):
             "byMonth": buckets(cur, "mes"), "byQuarter": buckets(cur, "trimestre"),
             "byProduct": dict(sorted(prod.items(), key=lambda x: -x[1])),
             "unidentifiedBuys": {"paidCount": other["paidCount"], "grossBrl": other["grossBrl"],
-                                 "note": "Compras fora da API (ex.: compra propria no app). Nao somar as vendas."}}
+                                 "note": "Compras do proprio lojista, na skill ou no app. Nao somar as vendas."}}
 
 
 def cmd_report(a):
@@ -1061,6 +1148,7 @@ def main(argv=None):
     add("quote", cmd_quote, ("--amount", need))
     add("buy", cmd_buy, ("--amount", need), ("--customer", need), ("--description", need),
         ("--document-stdin", flag), ("--payer-name", {}), ("--approved", flag), ("--allow-duplicate", flag))
+    add("self-buy", cmd_self_buy, ("--amount", need), ("--approved", flag), ("--allow-duplicate", flag))
     add("order", cmd_order, ("id", {}))
     add("wait", cmd_wait, ("id", {}), ("--max-seconds", {"type": int, "default": 100}),
         ("--interval", {"type": int, "default": 10}))
