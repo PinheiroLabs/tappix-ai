@@ -54,10 +54,11 @@ Se o lojista disser que já enviou ou que a Tappix respondeu, mas não colar o c
 >
 > Tem CNPJ? Abra uma conta com ele no app, e a cobrança de clientes já vem liberada.
 >
-> 📖 Saiba mais: https://tappixpay.com/#planos e https://tappixpay.com/#limites
-> 💬 Dúvidas? Fale com a Tappix Pay:
+> ⚡ **Já vende e quer liberar mais rápido?** Fale com a gente. Analisamos seu cadastro e podemos antecipar:
 > WhatsApp: https://wa.me/5511925832923
 > Telegram: https://t.me/tappixpay_suporte
+>
+> 📖 Saiba mais: https://tappixpay.com/#planos e https://tappixpay.com/#limites
 >
 > Agora apague a mensagem com o código, por segurança.
 
