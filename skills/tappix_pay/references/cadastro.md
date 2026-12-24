@@ -3,7 +3,7 @@
 Faça um passo por vez e espere o lojista. Fale simples: diga **"código de acesso"**, nunca "apiKey", "chave pública" ou "fingerprint". Só mostre esses dados se o suporte da Tappix pedir ao lojista.
 
 1. **Muse certo.** Se o lojista usa o WhatsApp Business, explique que ele continua atendendo por lá, mas fala com você pelo app do Muse, por https://muse.ai ou pelo WhatsApp comum. O "Assistente para empresas" é outro produto.
-2. **Conta no app.** Baixar o app em https://tappixpay.com, criar a conta e cadastrar a carteira. A primeira compra, que ativa a carteira, pode ser feita no app ou aqui, com `/comprar`. Com CNPJ, a cobrança de clientes já vem liberada. Com CPF, ela é liberada no plano PRO, e até lá o lojista só gera Pix para ele mesmo pagar.
+2. **Conta no app.** Baixar o app em https://tappixpay.com, criar a conta e cadastrar a carteira. A primeira compra, que ativa a carteira, pode ser feita no app ou aqui, com `/comprar`. Com CPF ou CNPJ, a conta começa no nível inicial. A cobrança de clientes é liberada no plano PRO; até lá, o lojista só gera Pix para ele mesmo pagar.
 3. **Nome de usuário.** Pergunte o @usuário da Tappix. Não peça senha, código de verificação do login nem frase de recuperação.
 4. **Pedir o acesso.** Rode `keygen --user @usuario`. Se responder `chave_existe`, use `pubkey --user @usuario`. Só use `--force` se o lojista confirmar, porque o acesso atual deixa de valer. Envie este texto, com o `whatsappLink` logo abaixo:
 
@@ -51,8 +51,6 @@ Se o lojista disser que já enviou ou que a Tappix respondeu, mas não colar o c
 > Por enquanto, você pode gerar Pix **para você mesmo pagar**, e o valor cai na sua carteira. Cada compra ajuda sua conta a chegar ao plano **PRO**, que libera a cobrança de clientes.
 >
 > Quer começar? Escreva **/comprar 50** ou o valor que preferir. A cada compra eu confiro sua conta e te aviso quando a cobrança for liberada.
->
-> Tem CNPJ? Abra uma conta com ele no app, e a cobrança de clientes já vem liberada.
 >
 > ⚡ **Já vende e quer liberar mais rápido?** Fale com a gente. Analisamos seu cadastro e podemos antecipar:
 > WhatsApp: https://wa.me/5511925832923
