@@ -3,7 +3,7 @@
 Faça um passo por vez e espere o lojista. Fale simples: diga **"código de acesso"**, nunca "apiKey", "chave pública" ou "fingerprint". Só mostre esses dados se o suporte da Tappix pedir ao lojista.
 
 1. **Muse certo.** Se o lojista usa o WhatsApp Business, explique que ele continua atendendo por lá, mas fala com você pelo app do Muse, por https://muse.ai ou pelo WhatsApp comum. O "Assistente para empresas" é outro produto.
-2. **Conta no app.** Baixar o app em https://tappixpay.com, criar a conta, fazer a primeira compra e ativar a carteira. Com CNPJ, a cobrança de clientes já vem liberada. Com CPF, ela é liberada no plano PRO, e até lá o lojista só gera Pix para ele mesmo pagar.
+2. **Conta no app.** Baixar o app em https://tappixpay.com, criar a conta e cadastrar a carteira. A primeira compra, que ativa a carteira, pode ser feita no app ou aqui, com `/comprar`. Com CNPJ, a cobrança de clientes já vem liberada. Com CPF, ela é liberada no plano PRO, e até lá o lojista só gera Pix para ele mesmo pagar.
 3. **Nome de usuário.** Pergunte o @usuário da Tappix. Não peça senha, código de verificação do login nem frase de recuperação.
 4. **Pedir o acesso.** Rode `keygen --user @usuario`. Se responder `chave_existe`, use `pubkey --user @usuario`. Só use `--force` se o lojista confirmar, porque o acesso atual deixa de valer. Envie este texto, com o `whatsappLink` logo abaixo:
 
@@ -22,15 +22,25 @@ Se o lojista disser que já enviou ou que a Tappix respondeu, mas não colar o c
    - Se der erro, não diga que está conectado. Explique em linguagem simples e, com `credencial_recusada`, peça para conferir se o código foi copiado inteiro.
    - Envie **uma só** das mensagens abaixo, a primeira que servir, sem juntar outros assuntos.
 
-**Carteira Liquid diferente de `validated`:**
+**Sem carteira Liquid, ou com ela cancelada:**
 
 > Sua conta está conectada! ✅
 >
-> Falta um passo: **validar sua carteira no app da Tappix**. É nela que você vai receber.
+> Falta **cadastrar sua carteira no app da Tappix**. É nela que você vai receber.
 >
 > Quando terminar, me escreva **pronto** e eu confiro. Enquanto isso, apague a mensagem com o código, por segurança.
 
    Quando ele escrever "pronto", rode `status` e `wallets` de novo.
+
+**Carteira pendente (`pending`):**
+
+> Sua conta está conectada! ✅
+>
+> Falta só **ativar sua carteira**, e você faz isso aqui mesmo: gere um Pix para **você mesmo pagar**. O valor, menos as taxas, cai na sua carteira.
+>
+> Para começar, escreva **/comprar 10** ou o valor que preferir. Eu te aviso quando a carteira estiver ativada.
+>
+> Agora apague a mensagem com o código, por segurança.
 
 **Carteira validada e `commerceEnabled: false`:**
 

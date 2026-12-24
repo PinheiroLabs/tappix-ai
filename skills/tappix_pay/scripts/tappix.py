@@ -329,9 +329,12 @@ def decide(amount, has_doc, own=False):
     kyc = dec(p.get("kycLimitNoKyc") or 0)
     if own:
         w = api("GET", "/users/wallets").get("liquid") or {}
-        if w.get("status") != "validated":
-            return {**out, "decision": "carteira_nao_validada",
-                    "action": "Orientar a ativar a conta e validar a carteira Liquid no app."}
+        # Pendente pode: e a primeira compra que ativa a carteira.
+        if not w.get("address") or w.get("status") not in ("pending", "validated"):
+            return {**out, "decision": "sem_carteira",
+                    "action": "Orientar a cadastrar a carteira Liquid no app."}
+        if w["status"] == "pending":
+            out["walletPending"] = True
         return {**out, "decision": "ok"}  # a Tappix ja tem o documento do titular
     if not has_doc and amount > kyc:
         return {**out, "decision": "precisa_documento",
@@ -644,7 +647,7 @@ def create(a, amount, doc, replaces=None):
         o = {**o, **{k: v for k, v in get_order(o["orderId"]).items() if v is not None}}
     if not o.get("pixCode"):
         raise Erro("sem_pix", f"Ordem {o['orderId']} criada sem codigo Pix. Consulte de novo antes de enviar.")
-    v = {**order_view(o), **({"commerceChanged": d["commerceChanged"]} if "commerceChanged" in d else {}),
+    v = {**order_view(o), **{k: d[k] for k in ("commerceChanged", "walletPending") if k in d},
          "decision": "ok", "customer": a.customer, "description": a.description,
          **customer_messages(o, a.customer, a.description, bool(doc), bool(replaces))}
     # A API pode devolver um link do parceiro: ele nao e repassado, para a cobranca ficar so com a loja.

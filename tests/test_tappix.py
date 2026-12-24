@@ -34,7 +34,7 @@ class API(BaseHTTPRequestHandler):
             return self.reply({"message": "recusado " + str(self.headers["X-Api-Key"])}, 401)
         if path == "/config/app-features": return self.reply(S.features)
         if path == "/users/status": return self.reply(S.status)
-        if path == "/users/wallets": return self.reply({"liquid": {"address": "lq1...", "status": S.wallet}})
+        if path == "/users/wallets": return self.reply({"liquid": {"address": "lq1...", "status": S.wallet}} if S.wallet else {})
         if path == "/orders/buy":
             S.posts.append(json.loads(body))
             oid = OID if len(S.posts) == 1 else str(uuid.uuid4())
@@ -312,10 +312,12 @@ class Tests(Base):
         self.s.new_api = True; self.s.status["commerceEnabled"] = False
         self.assertEqual(self.buy("20")["decision"], "sem_modo_comercio")
         self.assertEqual(self.run_("self-buy", "--amount", "300")["error"], "falta_aprovacao")
-        self.s.wallet = "pending"
-        self.assertEqual(self.run_("self-buy", "--amount", "300", "--approved")["decision"], "carteira_nao_validada")
-        self.assertEqual(self.s.posts, []); self.s.wallet = "validated"
+        for w in (None, "cancelled"):
+            self.s.wallet = w
+            self.assertEqual(self.run_("self-buy", "--amount", "300", "--approved")["decision"], "sem_carteira")
+        self.assertEqual(self.s.posts, []); self.s.wallet = "pending"  # a primeira compra ativa a carteira
         r = self.run_("self-buy", "--amount", "300", "--approved")
+        self.assertTrue(r["walletPending"]); self.s.wallet = "validated"
         self.assertEqual((r["decision"], self.s.posts[0]["flagCommerce"]), ("ok", False))
         self.assertFalse({"cpfCnpj", "customerName"} & set(self.s.posts[0])); self.assertIn("Sua compra de R$ 300,00", r["customerMessage"])
         self.expire_in(OID, -1); r = self.run_("resend", OID)
