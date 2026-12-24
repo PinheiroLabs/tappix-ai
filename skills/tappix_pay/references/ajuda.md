@@ -7,6 +7,7 @@ Envie o texto abaixo. Se o lojista pedir ajuda sobre um comando (`/ajuda receber
 > 💰 **Cobrar**
 > **/receber**: gera um Pix para o seu cliente. Mande a foto do produto ou escreva tudo junto: */receber 50 Ana camiseta*
 > **/reenviar Ana**: manda de novo o Pix da Ana. Se já venceu, eu gero outro igual
+> **/comprar 50**: gera um Pix para você mesmo pagar e receber na sua carteira
 > **/taxas 100**: mostra quanto você recebe, já com as taxas
 >
 > 📋 **Acompanhar**

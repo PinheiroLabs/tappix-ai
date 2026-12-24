@@ -34,6 +34,7 @@ class API(BaseHTTPRequestHandler):
             return self.reply({"message": "recusado " + str(self.headers["X-Api-Key"])}, 401)
         if path == "/config/app-features": return self.reply(S.features)
         if path == "/users/status": return self.reply(S.status)
+        if path == "/users/wallets": return self.reply({"liquid": {"address": "lq1...", "status": S.wallet}})
         if path == "/orders/buy":
             S.posts.append(json.loads(body))
             oid = OID if len(S.posts) == 1 else str(uuid.uuid4())
@@ -54,6 +55,10 @@ class API(BaseHTTPRequestHandler):
             elif o["status"] != "confirmed": return self.reply({"message": "ORDER_NOT_PAID"}, 409)
             else: o.update({"fulfilledAt": "2026-12-23T16:30:00Z", **{k: v for k, v in b.items() if k != "fulfilled"}})
             return self.reply({**o, "orderId": oid})
+        if path == "/orders" and S.max_days:
+            q = dict(x.split("=") for x in self.path.split("?")[1].split("&"))
+            a, b = (datetime.strptime(q[k], "%d-%m-%Y") for k in ("start", "end"))
+            if (b - a).days > S.max_days: return self.reply({"message": "periodo"}, 400)
         if path == "/orders" and S.short_ids:
             return self.reply({"orders": [{**o, "id": i[:8]} for i, o in S.orders.items()], "pagination": {"page": 0, "limit": 100, "total": len(S.orders)}})
         if path == "/orders":
@@ -75,6 +80,7 @@ class Base(unittest.TestCase):
         self.s.tmp, self.s.posts, self.s.fail, self.s.orders = self.tmp, [], False, {}
         self.s.unix = False
         self.s.new_api, self.s.short_ids, self.s.patches = False, False, []
+        self.s.wallet, self.s.max_days = "validated", None
         self.s.features = {"buyEnabled": True, "maintenanceMode": False}
         self.s.status = {"commerceEnabled": True, "dailyUsed": 0, "dailyLimit": 6000.0, "partnerFees": [
             {"asset": "DEPIX", "kycLimitNoKyc": 100.0, "kycLimitWithKyc": 6000.0}]}
@@ -301,6 +307,31 @@ class Tests(Base):
         f = t.detail_fields("J" * 100 + " +(11) 99999-1234 5678 9999", "a\x00b\n" + "x" * 300)
         self.assertEqual((len(f["customerName"]), len(f["description"])), (80, 255)); self.assertLessEqual(len(f["customerPhone"]), 20)
         self.assertTrue(f["description"].startswith("a b x")); self.assertEqual(t.detail_fields("Sem nome", "Sem descrição"), {})
+
+    def test_own_purchase_without_commerce(self):
+        self.s.new_api = True; self.s.status["commerceEnabled"] = False
+        self.assertEqual(self.buy("20")["decision"], "sem_modo_comercio")
+        self.assertEqual(self.run_("self-buy", "--amount", "300")["error"], "falta_aprovacao")
+        self.s.wallet = "pending"
+        self.assertEqual(self.run_("self-buy", "--amount", "300", "--approved")["decision"], "carteira_nao_validada")
+        self.assertEqual(self.s.posts, []); self.s.wallet = "validated"
+        r = self.run_("self-buy", "--amount", "300", "--approved")
+        self.assertEqual((r["decision"], self.s.posts[0]["flagCommerce"]), ("ok", False))
+        self.assertFalse({"cpfCnpj", "customerName"} & set(self.s.posts[0])); self.assertIn("Sua compra de R$ 300,00", r["customerMessage"])
+        self.expire_in(OID, -1); r = self.run_("resend", OID)
+        self.assertEqual((r["action"], self.s.posts[1]["flagCommerce"]), ("nova_cobranca", False))
+        self.s.orders[r["orderId"]].update(status="confirmed", confirmedAt=datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"))
+        for fresh in (False, True):  # tambem depois de reinstalar
+            if fresh: (t.HOME / "vendas.json").unlink()
+            o = self.run_("orders"); self.assertEqual((o["pago"]["count"], o["minhasCompras"]["count"] >= 1), (0, True))
+            self.assertTrue(o["minhasCompras"]["orders"][-1]["line"].startswith("Compra própria, R$ 300,00, pedido"))
+            self.assertEqual(self.run_("report", "--days", "7")["sales"]["paidCount"], 0)
+        self.assertEqual(self.run_("finish", r["orderId"])["error"], "compra_propria")
+
+    def test_history_falls_back_to_shorter_period(self):
+        for limit in (91, 31, 8):
+            self.s.max_days = limit; (t.HOME / "vendas.json").unlink(missing_ok=True)
+            self.assertIn("pendente", self.run_("orders")); self.assertTrue((t.HOME / "vendas.json").exists())
 
     def test_uncertain_order_is_recovered(self):
         self.s.fail = True; self.buy("30")

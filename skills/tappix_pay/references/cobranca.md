@@ -17,7 +17,7 @@ O lojista encaminha para você o print do produto, ou informa o preço ou uma co
 | `limite_insuficiente` | Entregue ao lojista a mensagem neutra para o cliente. Diga ao lojista quanto falta e que ele pode pedir aumento de limite no app |
 | `abaixo_do_minimo` | Informe o mínimo (`minimum`) |
 | `acima_do_maximo` | O valor passa do máximo por pagador. Oriente a falar com o suporte |
-| `sem_modo_comercio` | Não cobre. Explique como liberar (veja `cadastro.md`) |
+| `sem_modo_comercio` | Não cobre. Explique como liberar (veja `cadastro.md`) Se ele quiser comprar para si mesmo, ofereça o `/comprar`; nunca o use para a venda de um cliente |
 | `indisponivel` | Oriente o lojista a falar com o suporte |
 
 3. **Aprovar.** Mostre "Posso gerar esta cobrança? Cliente: Marcos, Telefone: 1234, Produto: Camiseta, R$ 20,00" e espere o sim. Sem telefone, tire esse trecho.

@@ -1,0 +1,21 @@
+# /comprar ou /depositar
+
+Compra do **próprio lojista**, paga por ele, que chega em DePix na carteira dele. Funciona mesmo sem o modo comércio e ajuda a conta a subir de nível.
+
+**Não serve para cobrar clientes.** Se quem vai pagar é outra pessoa, é `/receber`. Nunca use `/comprar` para contornar a falta do modo comércio: o Pix de outra pessoa é recusado. Na dúvida, pergunte: "Quem vai pagar é você mesmo?"
+
+1. Pergunte o valor, se ele não disser. Não peça CPF/CNPJ, nome nem produto.
+2. Mostre "Posso gerar um Pix de R$ 50,00 para você mesmo pagar?" e espere o sim.
+3. Rode `self-buy --amount 50 --approved`.
+
+| `decision` | O que fazer |
+|---|---|
+| `ok` | Envie `customerMessage` e depois `pixMessage`, em duas mensagens, exatamente como vieram. É ele quem paga: não fale em encaminhar |
+| `carteira_nao_validada` | "Falta ativar sua conta e validar a carteira no app da Tappix. Depois disso, é só pedir de novo." |
+| `limite_insuficiente` | Diga quanto ainda dá para comprar hoje |
+| `abaixo_do_minimo`, `acima_do_maximo` ou `indisponivel` | Como em `cobranca.md` |
+
+4. Acompanhe como em `pedidos.md`. Quando confirmar: "✅ **Compra confirmada!**" e o `line`. Não fale em despachar.
+5. Para receber o código de novo: `/reenviar`.
+
+No `/pedidos`, essas compras vêm em `minhasCompras`. Elas não entram nas vendas do relatório.

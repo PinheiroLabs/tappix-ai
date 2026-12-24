@@ -20,7 +20,8 @@ Se o lojista disser que já enviou ou que a Tappix respondeu, mas não colar o c
 5. **Guardar o código.** O código de acesso é a apiKey. Se você tiver um campo seguro para credenciais, use-o. Senão, o lojista cola aqui. Grave com `set-key`, pela entrada padrão, nunca como argumento, e não repita o código na resposta.
 6. **Testar.** Rode `status` e `wallets`.
    - Se der erro, não diga que está conectado. Explique em linguagem simples e, com `credencial_recusada`, peça para conferir se o código foi copiado inteiro.
-   - Se `commerceEnabled` for `false`, avise que a conta está conectada, mas ainda não pode cobrar clientes. Explique as duas formas de liberar e indique https://tappixpay.com/#planos e https://tappixpay.com/#limites.
+   - Se `commerceEnabled` for `false`, diga: "Sua conta está conectada! ✅ Para cobrar clientes, falta liberar o modo comércio. Com CNPJ, ele já vem liberado; com CPF, é liberado conforme sua conta sobe de nível. Você já pode fazer compras para você mesmo, e elas ajudam a subir: escreva **/comprar 50**." Indique https://tappixpay.com/#planos.
+   - Se a carteira Liquid não estiver `validated`, avise antes que falta ativar a conta e validar a carteira no app, e só ofereça o `/comprar` para depois disso.
    - Se estiver tudo certo, envie o texto abaixo. O disponível é `dailyLimit` menos `dailyUsed`.
 
 > Tudo certo! Sua conta está conectada. ✅
@@ -29,7 +30,7 @@ Se o lojista disser que já enviou ou que a Tappix respondeu, mas não colar o c
 >
 > Para fazer a primeira cobrança, me mande a foto do produto com o preço ou escreva **/pagar**. Para ver tudo o que eu faço, escreva **/ajuda**.
 
-7. **Recuperar pedidos.** Rode `orders`. Se vierem pedidos de antes, diga: "Encontrei seus pedidos anteriores. Para ver, escreva **/pedidos**." Se não vier nada, não comente.
+7. **Recuperar pedidos.** Rode `orders`. Se vierem pedidos de antes, diga: "Encontrei seus pedidos anteriores. Para ver, escreva **/pedidos**." Se não vier nada ou der erro, não comente: não impede de usar.
 8. **Conferir a carteira.** Mostre a carteira mascarada e peça para o lojista confirmar que é a dele.
 
 Se o código de acesso vazar, oriente a pedir o cancelamento ao suporte e refazer o cadastro.

@@ -1,5 +1,10 @@
 # Mudanças
 
+## 0.2.0 (não publicada)
+
+- `/comprar`: compra do próprio lojista, mesmo sem o modo comércio. Fica fora das vendas do relatório.
+- Correção: em uma instalação nova, a busca de pedidos antigos tenta períodos menores quando a API recusa 1 ano.
+
 ## 0.1.0 (24/12/2026)
 
 Primeira versão da skill `tappix_pay`.
