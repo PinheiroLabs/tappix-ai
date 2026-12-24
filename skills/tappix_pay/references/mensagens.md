@@ -28,6 +28,9 @@ Vem pronta do script, nos campos `customerMessage` e `pixMessage`. Envie como es
 > Você ainda não pode cobrar clientes, mas já pode gerar Pix **para você mesmo pagar**, com **/comprar**.
 >
 > Essas compras levam sua conta ao plano **PRO**, que libera a cobrança de clientes. A cada compra eu confiro e te aviso.
+>
+> 📖 Saiba mais: https://tappixpay.com/#planos e https://tappixpay.com/#limites
+> 💬 Dúvidas? Fale com a Tappix Pay: https://wa.me/5511925832923
 
 **Cobrança liberada** (`commerceChanged: liberado`)
 > 🎉 **Boa notícia: sua conta já pode cobrar clientes!** Mande a foto do produto ou escreva **/receber 50 Ana camiseta**.
