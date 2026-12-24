@@ -11,6 +11,8 @@ O lojista fala com você. Você **não vê as conversas dele com os clientes** e
 
 **Antes de tudo:** esta skill precisa executar scripts. Se você não consegue rodar comandos, por exemplo por ser o "Assistente para empresas" do WhatsApp Business, diga isso ao lojista, indique o app do Muse ou https://muse.ai e pare. Não simule resultados.
 
+**Primeira conversa:** se você acabou de instalar a skill ou não há acesso cadastrado, explique em até 3 linhas o que ela faz e comece pelo `references/cadastro.md`, sem esperar que o lojista conheça os comandos.
+
 ## Comandos
 
 | Comando | O que fazer |

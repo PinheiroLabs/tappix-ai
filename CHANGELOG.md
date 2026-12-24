@@ -1,6 +1,6 @@
 # Mudanças
 
-## 0.1.0 (23/12/2026)
+## 0.1.0 (24/12/2026)
 
 Primeira versão da skill `tappix_pay`.
 

@@ -26,11 +26,13 @@ A Tappix **nunca** pede sua senha, frase de recuperação, chave privada ou cód
 
 ## Como usar
 
-Cole no Muse:
+Copie esta frase e cole na conversa com o Muse:
 
 ```
-Leia a skill skills/tappix_pay da versão v0.1.0 de https://github.com/PinheiroLabs/tappix-ai. Me explique em poucas linhas o que ela faz e, depois do meu ok, instale e comece pelo /cadastrar.
+Instale a skill Tappix Pay da última versão publicada em https://github.com/PinheiroLabs/tappix-ai/releases/latest e comece a configurar minha conta.
 ```
+
+O Muse vai explicar o que a skill faz, pedir seu ok e guiar você no cadastro.
 
 ## O que ela faz
 
