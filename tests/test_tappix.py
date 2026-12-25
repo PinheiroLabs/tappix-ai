@@ -381,6 +381,65 @@ class Tests(Base):
         r = self.run_("orders")
         self.assertEqual(r["pendente"]["orders"][0]["customer"], "Ana"); self.assertEqual(r["problema"]["count"], 0)
 
+    def lost(self, amount="20", minutes=0, created=False, **k):
+        """Tentativa sem resposta, feita ha alguns minutos."""
+        self.s.fail = True; antes = set(self.s.orders)
+        self.assertEqual(self.buy(amount, **k)["error"], "ordem_incerta"); self.s.fail = False
+        quando = (datetime.now(timezone.utc) - timedelta(minutes=minutes)).strftime("%Y-%m-%dT%H:%M:%SZ")
+        with t.editing() as rows: rows[-1]["createdAt"] = quando
+        oid = (set(self.s.orders) - antes).pop()
+        if created: self.s.orders[oid]["createdAt"] = quando
+        else: del self.s.orders[oid]
+        return oid
+
+    def test_lost_attempt_waits_before_conclusion(self):
+        self.lost(minutes=2); r = self.run_("sync")
+        self.assertNotIn("notCreated", r); self.assertEqual((r["openCount"], r["nextCheckMinutes"]), (1, 1))
+        self.assertEqual(self.count(), {"problema": 1})
+        self.assertEqual(self.buy("20")["error"], "ordem_incerta")
+
+    def test_lost_attempt_not_created_is_told_once_and_can_be_retried(self):
+        self.lost(minutes=4); r = self.run_("sync")
+        self.assertEqual([x["customer"] for x in r["notCreated"]], ["Ana"]); self.assertEqual(r["openCount"], 0)
+        self.assertNotIn("notCreated", self.run_("sync")); self.assertEqual(self.count(), {})
+        self.assertEqual(self.buy("20")["decision"], "ok"); self.assertEqual(self.count(), {"pendente": 1})
+
+    def test_lost_attempt_found_is_delivered(self):
+        oid = self.lost(minutes=4, created=True); r = self.run_("sync")
+        self.assertEqual([x["orderId"] for x in r["found"]], [oid]); self.assertNotIn("found", self.run_("orders"))
+
+    def test_lost_attempt_already_retried_leaves_the_list(self):
+        self.lost(minutes=18); self.assertEqual(self.buy("20", "--allow-duplicate")["decision"], "ok")
+        self.assertEqual(self.count(), {"pendente": 1}); self.assertNotIn("notCreated", self.run_("sync"))
+
+    def test_stuck_attempt_from_older_version_is_released(self):
+        self.lost(minutes=18); self.buy("20", "--allow-duplicate")
+        with t.editing() as rows: rows[0].update(status="unknown"); rows[0].pop("notified")
+        r = self.run_("orders")
+        self.assertNotIn("notCreated", r); self.assertEqual((r["problema"]["count"], r["pendente"]["count"]), (0, 1))
+
+    def test_wrong_clock_keeps_the_doubt(self):
+        oid = self.lost(minutes=4, created=True)
+        o = self.s.orders[oid]; o["createdAt"] = (datetime.now(timezone.utc) - timedelta(minutes=8)).strftime("%Y-%m-%dT%H:%M:%SZ")
+        self.assertNotIn("notCreated", self.run_("sync")); self.assertEqual(self.buy("20")["error"], "ordem_incerta")
+
+    def test_same_value_from_other_customer_does_not_hide_the_answer(self):
+        self.buy("20", customer="Bia"); self.lost(minutes=4)
+        self.assertEqual([x["customer"] for x in self.run_("sync")["notCreated"]], ["Ana"])
+
+    def test_two_lost_attempts_are_told_apart_by_name(self):
+        self.s.new_api = True
+        a = self.lost(minutes=4, created=True); b = self.lost(minutes=4, created=True, customer="Bia")
+        self.assertEqual({x["customer"]: x["orderId"] for x in self.run_("sync")["found"]}, {"Ana": a, "Bia": b})
+
+    def test_lost_renewal_can_be_repeated(self):
+        self.buy("20"); self.expire_in(OID, -1); self.s.orders[OID]["createdAt"] = "2026-01-01T00:00:00Z"
+        self.s.fail = True; self.assertEqual(self.run_("resend", OID)["error"], "ordem_incerta"); self.s.fail = False
+        del self.s.orders[[i for i in self.s.orders if i != OID][0]]
+        with t.editing() as rows: rows[0]["createdAt"], rows[-1]["createdAt"] = "2026-01-01T00:00:00Z", (datetime.now(timezone.utc) - timedelta(minutes=4)).strftime("%Y-%m-%dT%H:%M:%SZ")
+        self.assertEqual(len(self.run_("sync")["notCreated"]), 1)
+        self.assertEqual(self.run_("resend", OID)["action"], "nova_cobranca")
+
     def test_order_outside_ledger_appears(self):
         self.buy("20"); (t.HOME / "vendas.json").unlink()
         self.assertEqual(self.run_("orders")["pendente"]["orders"][0]["customer"], "Sem nome")

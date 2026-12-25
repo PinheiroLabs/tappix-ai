@@ -35,4 +35,15 @@ O lojista encaminha para você o print do produto, ou informa o preço ou uma co
    Para reenviar uma cobrança aberta, siga `reenviar.md`.
 6. **Acompanhar.** Ligue a verificação em segundo plano descrita em `pedidos.md`. Diga ao lojista: "Vou acompanhar e te aviso quando [cliente] pagar." Só prometa isso se a verificação estiver mesmo ligada.
 
+## Tappix sem resposta
+
+Com `ordem_incerta`, a cobrança pode ou não ter sido criada. Isso vale também para `/comprar` e `/reenviar`.
+
+1. Não gere outra. Deixe a verificação de `pedidos.md` ligada, a cada 1 minuto, e envie a mensagem "Ainda conferindo" de `mensagens.md`. Não mande o lojista ao app nem ao suporte agora.
+2. Em alguns minutos, o `sync` ou o `orders` traz a resposta, **uma única vez**:
+   - `found`: a cobrança existe. Rode `resend <orderId>` e entregue as duas mensagens.
+   - `notCreated`: ela não existe. Envie "Não foi criada" de `mensagens.md`. Com o sim, rode o mesmo comando de antes. Se o CPF/CNPJ foi usado, peça de novo.
+3. Se o lojista disser "tente de novo" antes disso, rode `orders`. Se vier `notCreated`, o pedido dele já é o sim. Se ainda não vier, explique que falta conferir.
+4. Oriente a falar com o suporte só se a nova tentativa também ficar sem resposta, ou se a dúvida durar mais de 30 minutos. Use `--allow-duplicate` só se o lojista **conferiu no app** que a cobrança não existe.
+
 Se o cliente disser que pagou e a ordem não estiver `confirmed`, diga ao lojista para esperar e, depois do vencimento, falar com o suporte. Não libere a mercadoria.

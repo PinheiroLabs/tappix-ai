@@ -40,7 +40,8 @@ Aceite filtros: `/pedidos pendentes`, `/pedidos pagos`, `/pedidos finalizados` o
 - Nunca peça um nome que não está na lista. Para "Cliente: não informado", ofereça só o número.
 - `stillPayable`: o cliente pagou um código, mas o outro da mesma venda ainda está aberto. Diga ao lojista: "[cliente] já pagou. Avise para não pagar o outro código."
 - `doublePaidWith`: os dois códigos da mesma venda foram pagos. Avise com destaque que o cliente pagou em dobro e que o lojista precisa combinar a devolução.
-- `problema`: mostre sempre, no topo, e oriente a falar com o suporte. Não libere a mercadoria.
+- `problema`: mostre sempre, no topo, e oriente a falar com o suporte. Não libere a mercadoria. A exceção é "sem confirmação da Tappix": diga que você ainda está conferindo e siga "Tappix sem resposta" de `cobranca.md`.
+- `found` e `notCreated`: resposta de uma tentativa que estava em dúvida. Siga a mesma parte de `cobranca.md`.
 - "Cliente: não informado" é uma cobrança da conta que não está no registro local. Pergunte de quem é, se importar.
 
 ## Verificação em segundo plano
@@ -52,6 +53,7 @@ Use **uma só** tarefa agendada para todas as cobranças, não uma por cliente.
    - `paid`: "✅ **Pagamento recebido!**", o `line` na linha de baixo e "Quando enviar, escreva **/despachar Marcos**."
    - `expired`: "⏰ **Pix vencido sem pagamento**", o `line` e "Para mandar outro, escreva **/reenviar Mateus**."
    - `problems`: mostre o `line`, avise que houve um problema e oriente a falar com o suporte.
+   - `found` ou `notCreated`: siga "Tappix sem resposta" de `cobranca.md`.
 3. Junte vários avisos da mesma rodada em uma mensagem.
 4. Siga o `nextCheckMinutes`, que também vem no `orders` e no `resend`: 1 minuto se houver pagamento em processamento ou código enviado há menos de meia hora; 5 nos outros casos. Quando ele mudar, ajuste a tarefa **na hora**. Se não der para mudar o intervalo, deixe em 1 minuto.
    - Ao dizer "te aviso", confirme antes que a tarefa existe e está ativa. Se não estiver, crie de novo.

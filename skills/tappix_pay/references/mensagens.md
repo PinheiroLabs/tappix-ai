@@ -46,6 +46,14 @@ Vem pronta do script, nos campos `customerMessage` e `pixMessage`. Envie como es
 >
 > Escreva **/comprar 10** ou o valor que preferir. Depois disso, é só cobrar.
 
+**Ainda conferindo** (`ordem_incerta`)
+> A Tappix demorou para responder, e ainda não sei se a cobrança de [cliente] foi criada. Vou conferir e te aviso em alguns minutos. **Não precisa fazer nada agora.**
+
+**Não foi criada** (`notCreated`)
+> Conferi: a cobrança de [cliente] **não foi criada**. Quer que eu tente de novo?
+
+No `/comprar`, troque "a cobrança de [cliente]" por "a sua compra".
+
 **Conta sem liberação** (`conta_inativa`)
 > Não consegui gerar o Pix: sua conta não está liberada para novas operações no momento. Fale com a Tappix para resolver:
 > WhatsApp: https://wa.me/5511925832923
