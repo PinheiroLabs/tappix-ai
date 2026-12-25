@@ -42,6 +42,7 @@ FINAL = {"confirmed", "failed", "expired", "cancelled", "blocked", "refunded"}
 NAO_PAGAS = FINAL - {"confirmed"}
 ABERTAS = {"pending", "pending_pix2fa", "processing"}
 MARGEM_REENVIO = timedelta(minutes=5)
+ESPERA_INCERTA = timedelta(minutes=3)  # so depois disso a ausencia na listagem prova que nao foi criada
 
 
 class Erro(Exception):
@@ -242,7 +243,7 @@ def build_request(method, path, query=None, body=None, c=None):
     if c["timestamp_format"] not in formats:
         raise Erro("contrato_invalido", "timestamp_format desconhecido em contract.json")
     ts, nonce, h = formats[c["timestamp_format"]], str(uuid.uuid4()), c["headers"]
-    headers = {"Accept": "application/json", "User-Agent": "tappix-ai-skill/0.2.0",
+    headers = {"Accept": "application/json", "User-Agent": "tappix-ai-skill/0.2.1",
                h["api_key"]: kf.read_text().strip()}
     if body is not None:
         headers["Content-Type"] = "application/json"
@@ -414,7 +415,8 @@ def order_line(r):
             partes.append("finalizado " + dia(r["finishedAt"]) + (f", {envio}" if envio else ""))
         return ", ".join(partes)
     fim = {"expired": "venceu sem pagamento", "cancelled": "cancelado", "refunded": "devolvido",
-           "blocked": "bloqueado", "failed": "falhou", "unknown": "sem confirmação da Tappix"}
+           "blocked": "bloqueado", "failed": "falhou", "unknown": "sem confirmação da Tappix",
+           "not_created": "não foi criada"}
     return ", ".join(partes + [fim.get(st, "situação desconhecida")])
 
 
@@ -616,6 +618,10 @@ def cmd_self_buy(a):
     return create(a, amount_arg(a.amount), None)
 
 
+def same_sale(r, s):
+    return r["customer"].casefold() == s["customer"].casefold() and dec(r["amountBrl"]) == dec(s["amountBrl"])
+
+
 def create(a, amount, doc, replaces=None):
     own = a.description == PROPRIA
     now = datetime.now(timezone.utc)
@@ -644,17 +650,22 @@ def create(a, amount, doc, replaces=None):
            "description": a.description, "amountBrl": str(amount), "withDocument": bool(doc),
            "createdAt": now.strftime("%Y-%m-%dT%H:%M:%SZ"), "expiresAt": None, "replaces": replaces}
     with editing() as rows:
+        if a.allow_duplicate:  # o lojista conferiu no app: a tentativa anterior deixa de ser um problema
+            for r in rows:
+                if r["status"] == "unknown" and same_sale(r, row):
+                    r.update(status="not_created", notified=True)
         rows.append(row)
     try:
         o = api("POST", "/orders/buy", body=body)
     except Erro as e:
         if e.code in ("sem_resposta", "erro_api"):
-            raise Erro("ordem_incerta", "Sem confirmacao da API. NAO repita: rode orders para ver se a ordem foi criada.")
+            raise Erro("ordem_incerta", "Sem confirmacao da API. NAO repita: a verificacao (sync) confere em "
+                                        "alguns minutos se a cobranca foi criada.")
         with editing() as rows:
             rows[:] = [r for r in rows if r["localId"] != row["localId"]]
         raise
     if not UUID_RE.fullmatch(str(o.get("orderId"))) or not o.get("expiresAt"):
-        raise Erro("ordem_incerta", "Resposta incompleta da API. Rode orders antes de repetir.")
+        raise Erro("ordem_incerta", "Resposta incompleta da API. NAO repita: a verificacao (sync) confere.")
     with editing() as rows:
         for r in rows:
             if r["localId"] == row["localId"]:
@@ -688,7 +699,8 @@ def cmd_resend(a):
     if not r:
         raise Erro("nao_encontrado", "Pedido fora do registro. Rode orders primeiro.")
     while True:  # se ja foi substituida, usa sempre a mais nova
-        nova = next((x for x in rows if x.get("replaces") == r["orderId"]), None)
+        nova = next((x for x in rows if x.get("replaces") == r["orderId"]
+                     and x["status"] != "not_created"), None)
         if not nova:
             break
         if not nova["orderId"]:
@@ -793,9 +805,49 @@ def push_local(rows):
             return
 
 
+def settle(rows, api_orders, conhecidas, since, now):
+    """Resolve as tentativas sem resposta: liga a ordem da API ou conclui que ela nao foi criada."""
+    daqui = {r["orderId"] for r in rows if r["orderId"] and "replaces" in r}  # criadas aqui: ja tem dono
+    for r in (r for r in rows if r["status"] in ("unknown", "not_created")):
+        t0 = parse_dt(r["createdAt"])
+        refeita = any(x is not r and same_sale(x, r) and parse_dt(x["createdAt"]) > t0 for x in rows)
+        atraso = lambda o: (parse_dt(o["createdAt"]) - t0).total_seconds()
+        # Janela larga: com relogio adiantado ou atrasado, a duvida continua, em vez de virar "nao criada".
+        perto = [o for i, o in api_orders.items() if i not in daqui and dec(o["amountBrl"]) == dec(r["amountBrl"])
+                 and abs(atraso(o)) <= 600]
+        livres = [o for o in perto if o["id"] not in conhecidas]
+        c = [o for o in livres if -5 <= atraso(o) <= 120]
+        nome = detail_fields(r["customer"], "").get(contract()["buy_fields"]["customer_name"])
+        if len(c) != 1 and nome:
+            c = [o for o in livres if o.get("customerName") == nome]
+        if len(c) == 1:
+            r.update(orderId=c[0]["id"], status=c[0]["status"], expiresAt=c[0].get("expiresAt"), found=not refeita, notified=False)
+            conhecidas.add(r["orderId"])
+            daqui.add(r["orderId"])
+        elif r["status"] == "unknown" and not perto and now - t0 >= ESPERA_INCERTA and day(r["createdAt"]) >= since:
+            r.update(status="not_created", notified=refeita)
+
+
+def attempts(rows):
+    """Resultado das tentativas sem resposta, devolvido uma unica vez."""
+    out = {"found": [], "notCreated": []}
+    for r in rows:
+        if r.pop("found", None) and r["status"] == "pending":
+            out["found"].append(row_view(r))
+        elif r["status"] == "not_created" and not r.get("notified"):
+            r["notified"] = True
+            out["notCreated"].append(row_view(r))
+    return {k: v for k, v in out.items() if v}
+
+
+def checking(rows):
+    ontem = datetime.now(timezone.utc) - timedelta(days=1)
+    return [r for r in rows if r["status"] == "unknown" and parse_dt(r["createdAt"]) > ontem]
+
+
 def refresh(days):
     """Atualiza o registro local com uma unica listagem da API, em vez de uma consulta por ordem."""
-    today = datetime.now(BRT).date()
+    now, today = datetime.now(timezone.utc), datetime.now(BRT).date()
     nova = not (HOME / "vendas.json").exists()  # instalacao nova: recupera o historico
     for n in ([365, 90, 30] if nova else []) + [days]:
         try:
@@ -811,14 +863,7 @@ def refresh(days):
     avulsas = {i: api("GET", "/orders/" + i).get("status") for i in antigas}
     with editing() as rows:
         conhecidas = {r["orderId"] for r in rows}
-        for r in (r for r in rows if r["status"] == "unknown"):
-            # Tentativa sem resposta: liga a ordem da API se so uma combinar em valor e horario.
-            t0 = parse_dt(r["createdAt"])
-            c = [o for i, o in api_orders.items() if i not in conhecidas and dec(o["amountBrl"]) == dec(r["amountBrl"])
-                 and -5 <= (parse_dt(o["createdAt"]) - t0).total_seconds() <= 120]
-            if len(c) == 1:
-                r.update(orderId=c[0]["id"], status=c[0]["status"], expiresAt=c[0].get("expiresAt"))
-                conhecidas.add(r["orderId"])
+        settle(rows, api_orders, conhecidas, today - timedelta(days=n), now)
         for r in rows:
             novo = api_orders.get(r["orderId"], {}).get("status") or avulsas.get(r["orderId"])
             if novo:
@@ -880,9 +925,13 @@ def cmd_orders(a):
     g = {"pendente": [], "pago": [], "finalizado": [], "vencido": [], "problema": [], "minhasCompras": []}
     rows = refresh(max(a.days or 0, 7))
     push_local(rows)
-    trocadas = {r["replaces"] for r in rows if r.get("replaces") and r["status"] != "unknown"}
+    with editing() as atuais:
+        novidades = attempts(atuais)
+    trocadas = {r["replaces"] for r in rows if r.get("replaces") and r["orderId"]}
     for r in sorted(rows, key=lambda r: parse_dt(r["createdAt"])):
         st = r["status"]
+        if st == "not_created":
+            continue
         k = ("pendente" if st in ABERTAS else "vencido" if st in ("expired", "cancelled")
              else "problema" if st != "confirmed" else "finalizado" if r.get("finishedAt") else "pago")
         # Pendentes, pagos sem despacho e problemas aparecem sempre; o resto respeita o periodo.
@@ -898,8 +947,8 @@ def cmd_orders(a):
             continue
         g[k].append(r)
     abertas = [r for r in rows if r["status"] in ABERTAS]
-    extra = {"nextCheckMinutes": next_check(abertas)} if abertas else {}
-    return {**extra, **{k: {"count": len(v), "totalBrl": sum((dec(r["amountBrl"]) for r in v), Decimal(0)),
+    extra = {"nextCheckMinutes": next_check(abertas + checking(rows))} if abertas or checking(rows) else {}
+    return {**extra, **novidades, **{k: {"count": len(v), "totalBrl": sum((dec(r["amountBrl"]) for r in v), Decimal(0)),
                 "orders": [with_links(r, rows) for r in v]} for k, v in g.items()}}
 
 
@@ -912,13 +961,13 @@ def next_check(abertas):
 
 def cmd_sync(a):
     """Verificacao em segundo plano. Cada mudanca e devolvida uma unica vez."""
-    if not any(r["status"] in ABERTAS | {"unknown"} or (r["status"] in FINAL and not r.get("notified"))
+    if not any(r["status"] in ABERTAS | {"unknown"} or (r["status"] in FINAL | {"not_created"} and not r.get("notified"))
                for r in ledger()):
         return {"paid": [], "expired": [], "problems": [], "openCount": 0}
     refresh(1)
     out = {"paid": [], "expired": [], "problems": []}
     with editing() as rows:
-        trocadas = {r["replaces"] for r in rows if r.get("replaces") and r["status"] != "unknown"}
+        trocadas = {r["replaces"] for r in rows if r.get("replaces") and r["orderId"]}
         for r in rows:
             if r["status"] in FINAL and not r.get("notified"):
                 r["notified"] = True
@@ -926,7 +975,8 @@ def cmd_sync(a):
                     continue  # ja foi trocada por outra: nao ha o que avisar
                 out["paid" if r["status"] == "confirmed" else
                     "expired" if r["status"] in ("expired", "cancelled") else "problems"].append(with_links(r, rows))
-        abertas = [r for r in rows if r["status"] in ABERTAS]
+        out.update(attempts(rows))
+        abertas = [r for r in rows if r["status"] in ABERTAS] + checking(rows)
         out["openCount"] = len(abertas)
         if abertas:
             out["nextCheckMinutes"] = next_check(abertas)
@@ -955,7 +1005,7 @@ def old_rows(rows, days):
         raise Erro("periodo", "So e possivel apagar vendas com 30 dias ou mais.")
     corte = datetime.now(BRT).date() - timedelta(days=days)
     velhas = [r for r in rows if day(r["createdAt"]) < corte]
-    apaga = [r for r in velhas if r["status"] in ("expired", "cancelled")
+    apaga = [r for r in velhas if r["status"] in ("expired", "cancelled", "not_created")
              or (r["status"] == "confirmed" and (r.get("finishedAt") or is_own(r)))]
     return corte, apaga, len(velhas) - len(apaga)
 

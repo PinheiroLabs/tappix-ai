@@ -1,5 +1,10 @@
 # Mudanças
 
+## 0.2.1 (24/12/2026)
+
+- Quando a Tappix não responde ao criar uma cobrança, o Muse confere sozinho se ela existe: entrega o Pix ou avisa que não foi criada e pergunta se pode tentar de novo.
+- Correção: uma tentativa que não virou cobrança não fica mais presa em Problemas.
+
 ## 0.2.0 (24/12/2026)
 
 - `/comprar`: compra do próprio lojista, mesmo sem o modo comércio. A primeira compra ativa a carteira. Fica fora das vendas do relatório.
