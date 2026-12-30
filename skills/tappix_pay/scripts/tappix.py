@@ -243,7 +243,7 @@ def build_request(method, path, query=None, body=None, c=None):
     if c["timestamp_format"] not in formats:
         raise Erro("contrato_invalido", "timestamp_format desconhecido em contract.json")
     ts, nonce, h = formats[c["timestamp_format"]], str(uuid.uuid4()), c["headers"]
-    headers = {"Accept": "application/json", "User-Agent": "tappix-ai-skill/0.2.1",
+    headers = {"Accept": "application/json", "User-Agent": "tappix-ai-skill/0.2.2",
                h["api_key"]: kf.read_text().strip()}
     if body is not None:
         headers["Content-Type"] = "application/json"
